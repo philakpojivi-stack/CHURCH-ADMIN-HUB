@@ -1,0 +1,40 @@
+import {
+  BarChart3,
+  Bell,
+  CalendarDays,
+  ClipboardCheck,
+  Droplets,
+  FileText,
+  FolderOpen,
+  GraduationCap,
+  LayoutDashboard,
+  ListTodo,
+  Megaphone,
+  ScrollText,
+  Settings,
+  Sparkles,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { NavIconName } from "@/lib/navigation";
+
+export const NAV_ICONS: Record<NavIconName, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  administration: FileText,
+  people: Users,
+  attendance: ClipboardCheck,
+  evangelism: Megaphone,
+  baptism: Droplets,
+  foundation_school: GraduationCap,
+  programmes: CalendarDays,
+  tasks: ListTodo,
+  reports: BarChart3,
+  ai: Sparkles,
+  documents: FolderOpen,
+  notifications: Bell,
+  users: UserCog,
+  settings: Settings,
+  audit_logs: ScrollText,
+};

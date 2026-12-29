@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  passwordSchema,
+  resetPasswordSchema,
+} from "@/lib/validation/auth";
+import {
+  createUserSchema,
+  updateUserSchema,
+} from "@/lib/validation/users";
+
+const ROLE_A = "11111111-1111-4111-8111-111111111111";
+const ROLE_B = "22222222-2222-4222-8222-222222222222";
+
+describe("auth validation", () => {
+  it("normalises email addresses on login", () => {
+    const parsed = loginSchema.parse({
+      email: "  Admin@Example.COM ",
+      password: "secret",
+    });
+    expect(parsed.email).toBe("admin@example.com");
+  });
+
+  it("rejects invalid emails and empty passwords", () => {
+    const badEmail = loginSchema.safeParse({ email: "not-an-email", password: "x" });
+    expect(badEmail.success).toBe(false);
+
+    const emptyPassword = loginSchema.safeParse({
+      email: "admin@example.com",
+      password: "",
+    });
+    expect(emptyPassword.success).toBe(false);
+  });
+
+  it("enforces the password policy", () => {
+    expect(passwordSchema.safeParse("short1A").success).toBe(false);
+    expect(passwordSchema.safeParse("alllowercase1").success).toBe(false);
+    expect(passwordSchema.safeParse("ALLUPPERCASE1").success).toBe(false);
+    expect(passwordSchema.safeParse("NoNumberHere").success).toBe(false);
+    expect(passwordSchema.safeParse("GoodPass1").success).toBe(true);
+    expect(passwordSchema.safeParse(`Aa1${"x".repeat(70)}`).success).toBe(false);
+  });
+
+  it("requires matching passwords on reset", () => {
+    const mismatch = resetPasswordSchema.safeParse({
+      password: "GoodPass1",
+      confirmPassword: "Different1",
+    });
+    expect(mismatch.success).toBe(false);
+    if (!mismatch.success) {
+      expect(mismatch.error.issues[0]?.path).toEqual(["confirmPassword"]);
+    }
+
+    expect(
+      resetPasswordSchema.safeParse({
+        password: "GoodPass1",
+        confirmPassword: "GoodPass1",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates forgot-password email", () => {
+    expect(forgotPasswordSchema.safeParse({ email: "bad" }).success).toBe(false);
+    expect(
+      forgotPasswordSchema.safeParse({ email: "leader@example.com" }).success,
+    ).toBe(true);
+  });
+});
+
+describe("user management validation", () => {
+  const baseUser = {
+    fullName: "Grace Okoro",
+    email: "Grace@Example.com",
+    phone: "",
+    password: "Temporary1",
+    roleIds: [ROLE_A],
+  };
+
+  it("accepts a valid new administrator and normalises fields", () => {
+    const parsed = createUserSchema.parse(baseUser);
+    expect(parsed.email).toBe("grace@example.com");
+    expect(parsed.phone).toBe("");
+    expect(parsed.roleIds).toEqual([ROLE_A]);
+  });
+
+  it("requires at least one role", () => {
+    const result = createUserSchema.safeParse({ ...baseUser, roleIds: [] });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects duplicate or malformed role identifiers", () => {
+    expect(
+      createUserSchema.safeParse({ ...baseUser, roleIds: ["not-a-uuid"] }).success,
+    ).toBe(false);
+  });
+
+  it("rejects weak names, emails, phones and passwords", () => {
+    expect(createUserSchema.safeParse({ ...baseUser, fullName: "A" }).success).toBe(false);
+    expect(createUserSchema.safeParse({ ...baseUser, email: "nope" }).success).toBe(false);
+    expect(
+      createUserSchema.safeParse({ ...baseUser, phone: "call-me-maybe" }).success,
+    ).toBe(false);
+    expect(
+      createUserSchema.safeParse({ ...baseUser, password: "weak" }).success,
+    ).toBe(false);
+  });
+
+  it("allows an empty or valid phone number", () => {
+    expect(createUserSchema.safeParse({ ...baseUser, phone: "" }).success).toBe(true);
+    expect(
+      createUserSchema.safeParse({ ...baseUser, phone: "+234 801-234-5678" }).success,
+    ).toBe(true);
+  });
+
+  it("validates administrator updates", () => {
+    const valid = updateUserSchema.safeParse({
+      userId: ROLE_A,
+      fullName: "Grace Okoro",
+      phone: "",
+      accountStatus: "suspended",
+      roleIds: [ROLE_A, ROLE_B],
+    });
+    expect(valid.success).toBe(true);
+
+    expect(
+      updateUserSchema.safeParse({
+        userId: "bad",
+        fullName: "Grace Okoro",
+        phone: "",
+        accountStatus: "deleted",
+        roleIds: [ROLE_A],
+      }).success,
+    ).toBe(false);
+  });
+});

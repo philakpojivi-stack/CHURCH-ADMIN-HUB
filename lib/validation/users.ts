@@ -1,0 +1,43 @@
+import { z } from "zod";
+
+import { emailSchema, passwordSchema } from "./auth";
+
+const phoneSchema = z
+  .string()
+  .trim()
+  .max(30, "Phone number is too long.")
+  .regex(/^[0-9+()\-\s]*$/, "Phone number contains invalid characters.")
+  .optional()
+  .or(z.literal(""));
+
+export const roleIdsSchema = z
+  .array(z.string().uuid("Select a valid role."))
+  .min(1, "Assign at least one role.")
+  .max(10, "Too many roles selected.");
+
+export const createUserSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter the administrator's full name.")
+    .max(120, "Name is too long."),
+  email: emailSchema,
+  phone: phoneSchema,
+  password: passwordSchema,
+  roleIds: roleIdsSchema,
+});
+
+export const updateUserSchema = z.object({
+  userId: z.string().uuid("Invalid user reference."),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter the administrator's full name.")
+    .max(120, "Name is too long."),
+  phone: phoneSchema,
+  accountStatus: z.enum(["active", "suspended"]),
+  roleIds: roleIdsSchema,
+});
+
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
