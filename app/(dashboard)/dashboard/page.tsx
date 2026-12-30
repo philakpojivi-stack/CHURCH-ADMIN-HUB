@@ -47,6 +47,7 @@ const LIVE_ROUTES = new Set([
   "/ai-assistant",
   "/users",
   "/audit-logs",
+  "/settings",
 ]);
 
 function ModuleCard({ item }: { item: NavItem }) {
@@ -198,20 +199,21 @@ export default async function DashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-brand-charcoal">
-                Core administration, ministry, operations and AI workspaces are live
+                All administrative workspaces, settings and launch hardening are live
               </h2>
               <Badge
                 variant="secondary"
                 className="bg-brand-lavender font-medium text-brand-purple"
               >
-                Stage 6 · AI Intelligence
+                Stage 7 · Settings &amp; Launch Readiness
               </Badge>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              All operational modules and the permission-aware AI Administrative
-              Assistant are live under role-based permissions, PostgreSQL Row
-              Level Security and append-only audit logging. Remaining phase:
-              System Settings, hardening, UAT and production launch preparation.
+              Church administration, ministry records, attendance, operations,
+              the permission-aware AI Assistant and System Settings are live
+              under role-based permissions, PostgreSQL Row Level Security and
+              append-only audit logging. UAT and production launch checklists
+              are documented under docs/operations.
             </p>
           </div>
         </CardContent>

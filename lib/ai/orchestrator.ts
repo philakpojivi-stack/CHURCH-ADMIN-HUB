@@ -4,6 +4,7 @@ import type { AiIntent, AiSourceReference } from "@/lib/ai/types";
 import { mapOverviewRow, type RawOverviewRow } from "@/lib/attendance-mappers";
 import { hasPermission } from "@/lib/auth/permissions";
 import type { AppUser } from "@/lib/auth/types";
+import { getAiRuntimeSettings } from "@/lib/settings-runtime";
 
 const INTENT_RULES: Array<{
   intent: AiIntent;
@@ -119,12 +120,19 @@ export async function runPermissionAwareAiQuery({
     };
   }
 
+  const aiSettings = await getAiRuntimeSettings(supabase);
+
   const facts: string[] = [];
   const sources: AiSourceReference[] = [];
   const recommendations: string[] = [];
   const limitationsList: string[] = [
     "All figures reflect actual recorded database rows within your permitted scope.",
   ];
+  if (!aiSettings.synthesisEnabled) {
+    limitationsList.push(
+      "External AI synthesis is disabled in System Settings; deterministic verified summaries are used.",
+    );
+  }
 
   const runAttendance =
     (intent === "attendance" || intent === "monthly_report" || intent === "general") &&
@@ -318,9 +326,13 @@ export async function runPermissionAwareAiQuery({
     };
   }
 
+  const visibleRecommendations = aiSettings.recommendationsEnabled
+    ? recommendations
+    : [];
+
   // Optional OpenAI synthesis using ONLY aggregated non-PII facts
   const apiKey = process.env.OPENAI_API_KEY;
-  if (apiKey) {
+  if (aiSettings.synthesisEnabled && apiKey) {
     try {
       const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
       const resp = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -354,7 +366,7 @@ export async function runPermissionAwareAiQuery({
           return {
             content: synthesized,
             sources,
-            recommendations,
+            recommendations: visibleRecommendations,
             limitations: limitationsList.join(" "),
           };
         }
@@ -367,7 +379,7 @@ export async function runPermissionAwareAiQuery({
   return {
     content: facts.join("\n\n"),
     sources,
-    recommendations,
+    recommendations: visibleRecommendations,
     limitations: limitationsList.join(" "),
   };
 }

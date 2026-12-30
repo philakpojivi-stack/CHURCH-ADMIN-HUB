@@ -24,6 +24,8 @@ import type {
   AttendanceSessionSummary,
   ServiceTypeRow,
 } from "@/lib/attendance-types";
+import { DEFAULT_ATTENDANCE_SETTINGS } from "@/lib/settings";
+import type { AttendanceSettings } from "@/lib/settings-types";
 import {
   createServiceSessionSchema,
   type CreateServiceSessionInput,
@@ -37,22 +39,26 @@ export function ServiceSessionDialog({
   mode,
   session,
   serviceTypes,
+  defaults = DEFAULT_ATTENDANCE_SETTINGS,
   today,
   onClose,
 }: {
   mode: "create" | "edit";
   session?: AttendanceSessionSummary;
   serviceTypes: ServiceTypeRow[];
+  defaults?: AttendanceSettings;
   today: string;
   onClose: () => void;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
+  const activeTypes = serviceTypes.filter((type) => type.isActive);
   const defaultType =
     session?.serviceTypeId ??
-    serviceTypes.find((type) => type.systemKey === "sunday_service")?.id ??
-    serviceTypes[0]?.id ??
+    activeTypes.find((type) => type.id === defaults.defaultServiceTypeId)?.id ??
+    activeTypes.find((type) => type.systemKey === "sunday_service")?.id ??
+    activeTypes[0]?.id ??
     "";
 
   const form = useForm<CreateServiceSessionInput>({
@@ -61,9 +67,13 @@ export function ServiceSessionDialog({
       serviceTypeId: defaultType,
       serviceDate: session?.serviceDate ?? today,
       serviceTitle: session?.serviceTitle ?? "",
-      startTime: session ? formatTimeInput(session.startTime) : "",
-      endTime: session ? formatTimeInput(session.endTime) : "",
-      venue: session?.venue ?? "",
+      startTime: session
+        ? formatTimeInput(session.startTime)
+        : defaults.defaultStartTime,
+      endTime: session
+        ? formatTimeInput(session.endTime)
+        : defaults.defaultEndTime,
+      venue: session?.venue ?? (mode === "create" ? defaults.defaultVenue : ""),
       notes: session?.notes ?? "",
     },
   });

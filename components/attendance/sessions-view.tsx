@@ -35,6 +35,7 @@ import type {
   AttendanceSessionSummary,
   ServiceTypeRow,
 } from "@/lib/attendance-types";
+import type { AttendanceSettings } from "@/lib/settings-types";
 import { formatDateShort, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -68,11 +69,13 @@ function StatCard({
 export function SessionsView({
   sessions,
   serviceTypes,
+  defaults,
   today,
   canCreateSession,
 }: {
   sessions: AttendanceSessionSummary[];
   serviceTypes: ServiceTypeRow[];
+  defaults: AttendanceSettings;
   today: string;
   canCreateSession: boolean;
 }) {
@@ -355,6 +358,7 @@ export function SessionsView({
           mode={dialog.mode}
           session={dialog.mode === "edit" ? dialog.session : undefined}
           serviceTypes={serviceTypes}
+          defaults={defaults}
           today={today}
           onClose={() => setDialog(null)}
         />

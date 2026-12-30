@@ -13,6 +13,7 @@ import type {
 } from "@/lib/attendance-types";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
+import { getWorkspaceDefaults } from "@/lib/settings-runtime";
 import { createClient } from "@/lib/supabase/server";
 import { todayDateOnly } from "@/lib/validation/common";
 
@@ -33,19 +34,21 @@ export default async function AttendanceSessionsPage() {
   const canCreateSession = hasPermission(currentUser, "attendance.create_session");
   const supabase = await createClient();
 
-  const [sessionsResult, serviceTypesResult] = await Promise.all([
-    supabase.rpc("get_attendance_session_summaries", {
-      p_date_from: null,
-      p_date_to: null,
-      p_service_type_id: null,
-      p_status: null,
-      p_limit: 500,
-    }),
-    supabase
-      .from("service_types")
-      .select("id, name, system_key, description, is_active")
-      .order("name", { ascending: true }),
-  ]);
+  const [sessionsResult, serviceTypesResult, workspaceDefaults] =
+    await Promise.all([
+      supabase.rpc("get_attendance_session_summaries", {
+        p_date_from: null,
+        p_date_to: null,
+        p_service_type_id: null,
+        p_status: null,
+        p_limit: 500,
+      }),
+      supabase
+        .from("service_types")
+        .select("id, name, system_key, description, is_active")
+        .order("name", { ascending: true }),
+      getWorkspaceDefaults(supabase),
+    ]);
 
   if (sessionsResult.error) {
     console.error(
@@ -84,6 +87,7 @@ export default async function AttendanceSessionsPage() {
       <SessionsView
         sessions={sessions}
         serviceTypes={serviceTypes}
+        defaults={workspaceDefaults.attendance}
         today={todayDateOnly()}
         canCreateSession={canCreateSession}
       />

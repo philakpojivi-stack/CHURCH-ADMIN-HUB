@@ -21,6 +21,7 @@ import type {
   FsStudentStatus,
   FsVerificationStatus,
 } from "@/lib/foundation-school-types";
+import { getWorkspaceDefaults } from "@/lib/settings-runtime";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Foundation School" };
@@ -62,6 +63,7 @@ export default async function FoundationSchoolPage() {
   const user = await requirePermission("foundation_school.view");
   const supabase = await createClient();
   const todayIso = new Date().toISOString().slice(0, 10);
+  const workspaceDefaults = await getWorkspaceDefaults(supabase);
 
   const [
     classesRes,
@@ -317,6 +319,7 @@ export default async function FoundationSchoolPage() {
           user,
           "foundation_school.verify_completion",
         )}
+        defaultSettings={workspaceDefaults.foundationSchool}
         todayIso={todayIso}
       />
     </div>

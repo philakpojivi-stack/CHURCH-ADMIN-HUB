@@ -81,6 +81,7 @@ import type {
   FsStudentStatus,
 } from "@/lib/foundation-school-types";
 import type { UserOption } from "@/lib/evangelism-types";
+import type { FoundationSchoolSettings } from "@/lib/settings-types";
 import {
   recordFsAssessmentAction,
   recordFsAttendanceAction,
@@ -121,6 +122,7 @@ type Props = {
   canManageStudents: boolean;
   canRecordAttendance: boolean;
   canVerifyCompletion: boolean;
+  defaultSettings: FoundationSchoolSettings;
   todayIso: string;
 };
 
@@ -148,6 +150,7 @@ export function FoundationSchoolWorkspace({
   canManageStudents,
   canRecordAttendance,
   canVerifyCompletion,
+  defaultSettings,
   todayIso,
 }: Props) {
   const router = useRouter();
@@ -848,6 +851,7 @@ export function FoundationSchoolWorkspace({
         onOpenChange={setClassOpen}
         fsClass={editingClass}
         users={users}
+        defaultClassLevel={defaultSettings.defaultClassLevel}
         todayIso={todayIso}
         onSaved={() => router.refresh()}
       />
@@ -859,6 +863,7 @@ export function FoundationSchoolWorkspace({
         student={editingStudent}
         people={people}
         classes={classes}
+        defaultStudentStatus={defaultSettings.defaultStudentStatus}
         todayIso={todayIso}
         onSaved={() => router.refresh()}
       />
@@ -923,6 +928,7 @@ function ClassDialog({
   onOpenChange,
   fsClass,
   users,
+  defaultClassLevel,
   todayIso,
   onSaved,
 }: {
@@ -930,13 +936,14 @@ function ClassDialog({
   onOpenChange: (v: boolean) => void;
   fsClass: FsClassRow | null;
   users: UserOption[];
+  defaultClassLevel: string;
   todayIso: string;
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [className, setClassName] = useState(fsClass?.className ?? "");
   const [classLevel, setClassLevel] = useState(
-    fsClass?.classLevel ?? "Standard",
+    fsClass?.classLevel ?? defaultClassLevel,
   );
   const [description, setDescription] = useState(fsClass?.description ?? "");
   const [facilitatorId, setFacilitatorId] = useState(
@@ -1092,6 +1099,7 @@ function StudentDialog({
   student,
   people,
   classes,
+  defaultStudentStatus,
   todayIso,
   onSaved,
 }: {
@@ -1100,6 +1108,7 @@ function StudentDialog({
   student: FsStudentRow | null;
   people: PersonOption[];
   classes: FsClassRow[];
+  defaultStudentStatus: FsStudentStatus;
   todayIso: string;
   onSaved: () => void;
 }) {
@@ -1110,7 +1119,7 @@ function StudentDialog({
     student?.enrolmentDate ?? todayIso,
   );
   const [studentStatus, setStudentStatus] = useState<FsStudentStatus>(
-    student?.studentStatus ?? "enrolled",
+    student?.studentStatus ?? defaultStudentStatus,
   );
   const [completionStatus, setCompletionStatus] = useState<FsCompletionState>(
     student?.completionStatus ?? "in_progress",

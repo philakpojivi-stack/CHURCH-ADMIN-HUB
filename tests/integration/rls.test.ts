@@ -450,32 +450,51 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
           .select("id, name, system_key, is_active")
           .order("system_key");
         expect(types.error).toBeNull();
-        expect(types.data).toHaveLength(5);
         const typeRows = types.data ?? [];
-        expect(typeRows.map((row) => row.system_key).sort()).toEqual([
+        const seededTypes = typeRows.filter((row) => row.system_key !== null);
+        expect(seededTypes.map((row) => row.system_key).sort()).toEqual([
           "other_approved_service",
           "special_church_service",
           "special_programme",
           "sunday_service",
           "wednesday_service",
         ]);
-        expect(typeRows.every((row) => row.is_active)).toBe(true);
-        const sunday = typeRows.find((row) => row.system_key === "sunday_service");
-        const wednesday = typeRows.find((row) => row.system_key === "wednesday_service");
+        expect(seededTypes.every((row) => row.is_active)).toBe(true);
+        const sunday = seededTypes.find((row) => row.system_key === "sunday_service");
+        const wednesday = seededTypes.find((row) => row.system_key === "wednesday_service");
         expect(sunday).toBeTruthy();
         expect(wednesday).toBeTruthy();
 
-        const typeUpdate = await client
+        // Seeded service types cannot have their protected system key changed,
+        // and cannot be deleted by application sessions. Renaming is allowed
+        // for settings.manage holders, so restore the original name if changed.
+        const renameType = await client
           .from("service_types")
-          .update({ name: `Hacked ${suffix}` })
+          .update({ name: `Sunday Service ${suffix}` })
+          .eq("id", sunday?.id ?? "")
+          .select("id");
+        expect(renameType.error).toBeNull();
+        expect(renameType.data).toHaveLength(1);
+        const restoreType = await client
+          .from("service_types")
+          .update({ name: "Sunday Service" })
+          .eq("id", sunday?.id ?? "")
+          .select("id");
+        expect(restoreType.error).toBeNull();
+
+        const keyChange = await client
+          .from("service_types")
+          .update({ system_key: `hacked_${suffix}` })
           .eq("id", sunday?.id ?? "");
-        expect(typeUpdate.error).not.toBeNull();
+        expect(keyChange.error).not.toBeNull();
 
         const typeDelete = await client
           .from("service_types")
           .delete()
-          .eq("id", sunday?.id ?? "");
-        expect(typeDelete.error).not.toBeNull();
+          .eq("id", sunday?.id ?? "")
+          .select("id");
+        expect(typeDelete.error).toBeNull();
+        expect(typeDelete.data ?? []).toHaveLength(0);
 
         // --- Fixture people ---
         const peopleInsert = await client
