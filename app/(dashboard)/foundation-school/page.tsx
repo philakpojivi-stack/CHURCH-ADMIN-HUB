@@ -1,26 +1,324 @@
 import type { Metadata } from "next";
 
-import { ModulePlaceholder } from "@/components/layout/module-placeholder";
+import { FoundationSchoolWorkspace } from "@/components/foundation-school/foundation-school-workspace";
+import { PageHeader } from "@/components/layout/page-header";
+import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
+import type { UserOption } from "@/lib/evangelism-types";
+import type {
+  FsAssessmentRow,
+  FsAttendanceRow,
+  FsAttendanceStatus,
+  FsClassRow,
+  FsClassStatus,
+  FsCompletionRow,
+  FsCompletionState,
+  FsGraduateRow,
+  FsGraduationStatus,
+  FsLessonRow,
+  FsLessonStatus,
+  FsStudentRow,
+  FsStudentStatus,
+  FsVerificationStatus,
+} from "@/lib/foundation-school-types";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Foundation School" };
 
+type NameJoin = { full_name: string } | { full_name: string }[] | null;
+type PersonJoin =
+  | { first_name: string; last_name: string; phone: string | null }
+  | { first_name: string; last_name: string; phone: string | null }[]
+  | null;
+type ClassJoin =
+  | { class_name: string }
+  | { class_name: string }[]
+  | null;
+type StudentJoin =
+  | {
+      person_id: string;
+      enrolment_number: string;
+      person: PersonJoin;
+      fs_class: ClassJoin;
+    }
+  | {
+      person_id: string;
+      enrolment_number: string;
+      person: PersonJoin;
+      fs_class: ClassJoin;
+    }[]
+  | null;
+type LessonJoin =
+  | { lesson_title: string; lesson_date: string }
+  | { lesson_title: string; lesson_date: string }[]
+  | null;
+
+function single<T>(val: T | T[] | null | undefined): T | null {
+  if (!val) return null;
+  return Array.isArray(val) ? (val[0] ?? null) : val;
+}
+
 export default async function FoundationSchoolPage() {
-  await requirePermission("foundation_school.view");
+  const user = await requirePermission("foundation_school.view");
+  const supabase = await createClient();
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const [
+    classesRes,
+    studentsRes,
+    lessonsRes,
+    attendanceRes,
+    assessmentsRes,
+    completionsRes,
+    graduatesRes,
+    peopleRes,
+    usersRes,
+  ] = await Promise.all([
+    supabase
+      .from("foundation_school_classes")
+      .select(
+        "id, class_name, class_level, description, facilitator_id, start_date, end_date, status, created_at, facilitator:users!foundation_school_classes_facilitator_id_fkey(full_name)",
+      )
+      .order("start_date", { ascending: false })
+      .limit(100),
+    supabase
+      .from("foundation_school_students")
+      .select(
+        "id, person_id, enrolment_number, enrolment_date, class_id, student_status, completion_status, notes, created_at, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name)",
+      )
+      .order("enrolment_date", { ascending: false })
+      .limit(500),
+    supabase
+      .from("foundation_school_lessons")
+      .select(
+        "id, class_id, lesson_title, lesson_date, facilitator_id, lesson_status, notes, created_at, fs_class:foundation_school_classes(class_name), facilitator:users!foundation_school_lessons_facilitator_id_fkey(full_name)",
+      )
+      .order("lesson_date", { ascending: false })
+      .limit(300),
+    supabase
+      .from("foundation_school_attendance")
+      .select(
+        "id, student_id, lesson_id, attendance_status, notes, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone)), lesson:foundation_school_lessons(lesson_title, lesson_date)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("foundation_school_assessments")
+      .select(
+        "id, student_id, class_id, assessment_name, assessment_date, score, remarks, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone)), fs_class:foundation_school_classes(class_name)",
+      )
+      .order("assessment_date", { ascending: false })
+      .limit(300),
+    supabase
+      .from("foundation_school_completions")
+      .select(
+        "id, student_id, completion_date, completion_status, verification_status, approved_at, remarks, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name)), approver:users!foundation_school_completions_approved_by_fkey(full_name)",
+      )
+      .order("completion_date", { ascending: false })
+      .limit(300),
+    supabase
+      .from("foundation_school_graduates")
+      .select(
+        "id, student_id, graduation_date, graduation_status, certificate_reference, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name))",
+      )
+      .order("graduation_date", { ascending: false })
+      .limit(300),
+    hasPermission(user, "people.view")
+      ? supabase
+          .from("persons")
+          .select("id, first_name, last_name, phone")
+          .eq("record_status", "active")
+          .order("first_name", { ascending: true })
+          .limit(1000)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("users")
+      .select("id, full_name, email")
+      .eq("account_status", "active")
+      .order("full_name", { ascending: true })
+      .limit(200),
+  ]);
+
+  const classes: FsClassRow[] = (classesRes.data ?? []).map((r) => ({
+    id: r.id,
+    className: r.class_name,
+    classLevel: r.class_level,
+    description: r.description,
+    facilitatorId: r.facilitator_id,
+    facilitatorName: single(r.facilitator as NameJoin)?.full_name ?? null,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    status: r.status as FsClassStatus,
+    createdAt: r.created_at,
+  }));
+
+  const students: FsStudentRow[] = (studentsRes.data ?? []).map((r) => {
+    const p = single(r.person as PersonJoin);
+    const c = single(r.fs_class as ClassJoin);
+    return {
+      id: r.id,
+      personId: r.person_id,
+      personName: p
+        ? `${p.first_name} ${p.last_name}`.trim()
+        : "Unknown person",
+      personPhone: p?.phone ?? null,
+      enrolmentNumber: r.enrolment_number,
+      enrolmentDate: r.enrolment_date,
+      classId: r.class_id,
+      className: c?.class_name ?? "Class",
+      studentStatus: r.student_status as FsStudentStatus,
+      completionStatus: r.completion_status as FsCompletionState,
+      notes: r.notes,
+      createdAt: r.created_at,
+    };
+  });
+
+  const lessons: FsLessonRow[] = (lessonsRes.data ?? []).map((r) => ({
+    id: r.id,
+    classId: r.class_id,
+    className: single(r.fs_class as ClassJoin)?.class_name ?? "Class",
+    lessonTitle: r.lesson_title,
+    lessonDate: r.lesson_date,
+    facilitatorId: r.facilitator_id,
+    facilitatorName: single(r.facilitator as NameJoin)?.full_name ?? null,
+    lessonStatus: r.lesson_status as FsLessonStatus,
+    notes: r.notes,
+    createdAt: r.created_at,
+  }));
+
+  const attendance: FsAttendanceRow[] = (attendanceRes.data ?? []).map((r) => {
+    const s = single(r.student as StudentJoin);
+    const p = single(s?.person);
+    const l = single(r.lesson as LessonJoin);
+    return {
+      id: r.id,
+      studentId: r.student_id,
+      studentName: p
+        ? `${p.first_name} ${p.last_name}`.trim()
+        : "Unknown student",
+      enrolmentNumber: s?.enrolment_number ?? "—",
+      lessonId: r.lesson_id,
+      lessonTitle: l?.lesson_title ?? "Lesson",
+      lessonDate: l?.lesson_date ?? "",
+      attendanceStatus: r.attendance_status as FsAttendanceStatus,
+      notes: r.notes,
+      createdAt: r.created_at,
+    };
+  });
+
+  const assessments: FsAssessmentRow[] = (assessmentsRes.data ?? []).map(
+    (r) => {
+      const s = single(r.student as StudentJoin);
+      const p = single(s?.person);
+      const c = single(r.fs_class as ClassJoin);
+      return {
+        id: r.id,
+        studentId: r.student_id,
+        studentName: p
+          ? `${p.first_name} ${p.last_name}`.trim()
+          : "Unknown student",
+        classId: r.class_id,
+        className: c?.class_name ?? "Class",
+        assessmentName: r.assessment_name,
+        assessmentDate: r.assessment_date,
+        score: r.score,
+        remarks: r.remarks,
+        createdAt: r.created_at,
+      };
+    },
+  );
+
+  const completions: FsCompletionRow[] = (completionsRes.data ?? []).map(
+    (r) => {
+      const s = single(r.student as StudentJoin);
+      const p = single(s?.person);
+      const c = single(s?.fs_class);
+      return {
+        id: r.id,
+        studentId: r.student_id,
+        personId: s?.person_id ?? "",
+        studentName: p
+          ? `${p.first_name} ${p.last_name}`.trim()
+          : "Unknown student",
+        enrolmentNumber: s?.enrolment_number ?? "—",
+        className: c?.class_name ?? "Class",
+        completionDate: r.completion_date,
+        completionStatus: r.completion_status as "completed" | "incomplete",
+        verificationStatus: r.verification_status as FsVerificationStatus,
+        approvedByName: single(r.approver as NameJoin)?.full_name ?? null,
+        approvedAt: r.approved_at,
+        remarks: r.remarks,
+        createdAt: r.created_at,
+      };
+    },
+  );
+
+  const graduates: FsGraduateRow[] = (graduatesRes.data ?? []).map((r) => {
+    const s = single(r.student as StudentJoin);
+    const p = single(s?.person);
+    const c = single(s?.fs_class);
+    return {
+      id: r.id,
+      studentId: r.student_id,
+      personId: s?.person_id ?? "",
+      studentName: p
+        ? `${p.first_name} ${p.last_name}`.trim()
+        : "Unknown student",
+      enrolmentNumber: s?.enrolment_number ?? "—",
+      className: c?.class_name ?? "Class",
+      graduationDate: r.graduation_date,
+      graduationStatus: r.graduation_status as FsGraduationStatus,
+      certificateReference: r.certificate_reference,
+      createdAt: r.created_at,
+    };
+  });
+
+  const people = (peopleRes.data ?? []).map((p) => ({
+    id: p.id,
+    fullName: `${p.first_name} ${p.last_name}`.trim(),
+    phone: p.phone,
+  }));
+
+  const users: UserOption[] = (usersRes.data ?? []).map((u) => ({
+    id: u.id,
+    fullName: u.full_name,
+    email: u.email,
+  }));
 
   return (
-    <ModulePlaceholder
-      title="Loveworld Foundation School"
-      description="Classes, students, lessons, attendance, progress, completion and graduate records — preserving history across cohorts."
-      stage="Ministry Administration"
-      permission="foundation_school.view"
-      plannedFeatures={[
-        "Class cohorts and lesson scheduling",
-        "Student enrolment linked to central person records",
-        "Lesson attendance and assessments",
-        "Progress monitoring",
-        "Completion and graduate records gated by permission",
-      ]}
-    />
+    <div className="space-y-6">
+      <PageHeader
+        title="Loveworld Foundation School"
+        description="Manage class cohorts, student enrolments, lessons, attendance, assessments, completions and graduate records."
+      />
+      <FoundationSchoolWorkspace
+        classes={classes}
+        students={students}
+        lessons={lessons}
+        attendance={attendance}
+        assessments={assessments}
+        completions={completions}
+        graduates={graduates}
+        people={people}
+        users={users}
+        canManageClasses={hasPermission(
+          user,
+          "foundation_school.manage_classes",
+        )}
+        canManageStudents={hasPermission(
+          user,
+          "foundation_school.manage_students",
+        )}
+        canRecordAttendance={hasPermission(
+          user,
+          "foundation_school.record_attendance",
+        )}
+        canVerifyCompletion={hasPermission(
+          user,
+          "foundation_school.verify_completion",
+        )}
+        todayIso={todayIso}
+      />
+    </div>
   );
 }
