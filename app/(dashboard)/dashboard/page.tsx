@@ -44,6 +44,7 @@ const LIVE_ROUTES = new Set([
   "/documents",
   "/notifications",
   "/reports",
+  "/ai-assistant",
   "/users",
   "/audit-logs",
 ]);
@@ -197,21 +198,20 @@ export default async function DashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-brand-charcoal">
-                Core administration, ministry and operations workspaces are live
+                Core administration, ministry, operations and AI workspaces are live
               </h2>
               <Badge
                 variant="secondary"
                 className="bg-brand-lavender font-medium text-brand-purple"
               >
-                Stage 5 · Operations &amp; Reporting
+                Stage 6 · AI Intelligence
               </Badge>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              All core administrative, attendance, ministry, programme, task,
-              private document, notification and reporting workspaces are live
-              under role-based permissions, PostgreSQL Row Level Security and
-              append-only audit logging. Next in the roadmap: AI Assistant and
-              final hardening/UAT.
+              All operational modules and the permission-aware AI Administrative
+              Assistant are live under role-based permissions, PostgreSQL Row
+              Level Security and append-only audit logging. Remaining phase:
+              System Settings, hardening, UAT and production launch preparation.
             </p>
           </div>
         </CardContent>
