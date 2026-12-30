@@ -31,6 +31,48 @@ export function formatDateShort(value: string | Date | null | undefined): string
   }).format(date);
 }
 
+/**
+ * Validates a datetime-local input value (YYYY-MM-DDTHH:mm) interpreted in the
+ * church time zone (Africa/Lagos, UTC+1 year-round, no daylight saving).
+ */
+export function isValidLagosLocalDateTime(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [, y, m, d, h, min] = match.map(Number) as unknown as number[];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (
+    date.getUTCFullYear() !== y ||
+    date.getUTCMonth() !== m - 1 ||
+    date.getUTCDate() !== d
+  ) {
+    return false;
+  }
+  return h >= 0 && h <= 23 && min >= 0 && min <= 59;
+}
+
+export function lagosLocalToIso(value: string): string | null {
+  if (!isValidLagosLocalDateTime(value)) return null;
+  return new Date(`${value}:00+01:00`).toISOString();
+}
+
+export function isoToLagosLocalInput(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: CHURCH_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
 export function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";

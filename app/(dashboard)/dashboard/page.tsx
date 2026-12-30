@@ -21,7 +21,12 @@ export const metadata: Metadata = {
   title: "Dashboard",
 };
 
-const LIVE_ROUTES = new Set(["/users", "/audit-logs"]);
+const LIVE_ROUTES = new Set([
+  "/people",
+  "/administration",
+  "/users",
+  "/audit-logs",
+]);
 
 function ModuleCard({ item }: { item: NavItem }) {
   const Icon = NAV_ICONS[item.icon];
@@ -90,20 +95,23 @@ export default async function DashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-brand-charcoal">
-                Foundation workspace is live
+                Core administration workspace is live
               </h2>
               <Badge
                 variant="secondary"
                 className="bg-brand-lavender font-medium text-brand-purple"
               >
-                Stage 1 · Foundation
+                Stage 2 · Core Administration
               </Badge>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              Private sign-in, role-based permissions, PostgreSQL Row Level
-              Security, audit logging and administrator provisioning are active.
-              Ministry modules will be delivered in the approved implementation
-              sequence.
+              People &amp; Membership and General Administration now run on the
+              foundation of private sign-in, role-based permissions, PostgreSQL
+              Row Level Security and append-only audit logging. Categories,
+              membership history, consent records, administrative records,
+              meetings and minutes, and correspondence tracking are live. The
+              remaining ministry modules will be delivered in the approved
+              implementation sequence.
             </p>
           </div>
         </CardContent>
@@ -113,7 +121,7 @@ export default async function DashboardPage() {
         <section className="space-y-3">
           <div>
             <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-purple">
-              Governance &amp; access
+              Live workspaces
             </h2>
             <p className="text-xs text-muted-foreground">
               Available now in your permission scope.

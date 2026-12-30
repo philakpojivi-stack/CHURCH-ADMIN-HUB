@@ -1,6 +1,6 @@
-# Architecture — Foundation (Stage 1)
+# Architecture — Foundation and Core Administration (Stages 1–2)
 
-This document describes how the Oreyo Church Admin Hub foundation is put together. It reflects the code in this repository at the end of Stage 1 (Foundation) and the hosted Supabase project it targets.
+This document describes how the Oreyo Church Admin Hub is put together. It reflects the code in this repository at the end of **Stage 2 — Core Administration** (People & Membership and General Administration) built on the Stage 1 foundation, and the hosted Supabase project it targets.
 
 ## 1. Context
 
@@ -9,15 +9,15 @@ The application is a private, authenticated administrative workspace for Christ 
 - **Next.js 16 App Router** renders the interface, hosts server actions and route handlers, and owns session refresh via `proxy.ts`.
 - **Supabase** provides PostgreSQL, Auth and PostgREST. The database is the security boundary: every internal table has Row Level Security enabled, anonymous access is revoked, and authorisation helpers evaluate the signed-in user's active status, roles and permissions.
 
-The foundation deliberately ships **no ministry module tables or UI**; placeholder routes exist so navigation, authorisation and layout can be validated end to end.
+Stage 1 shipped only the platform shell and guarded placeholders. Stage 2 adds the first two operational workspaces — **People & Membership** and **General Administration** — with their own tables, server actions, RLS policies and audit triggers. The remaining ministry and operations routes stay guarded placeholders so navigation and authorisation remain verifiable end to end without partial implementations.
 
 ## 2. Container view
 
 ```text
 ┌──────────────────────────── Browser ────────────────────────────┐
 │  Login / recovery forms        Admin workspace (AppShell)       │
-│  React 19, Tailwind v4,        Dashboard, Users, Audit Logs,    │
-│  shadcn/ui, RHF + Zod          permission-gated module routes   │
+│  React 19, Tailwind v4,        Dashboard, People, Administration,│
+│  shadcn/ui, RHF + Zod          Users, Audit Logs, placeholders  │
 └───────────────┬───────────────────────────────┬─────────────────┘
                 │ Server Actions / RSC          │ (session cookies)
                 ▼                               ▼
@@ -32,7 +32,8 @@ The foundation deliberately ships **no ministry module tables or UI**; placehold
 ┌────── Supabase PostgREST (RLS) ──┐  ┌── Supabase Auth Admin API ──┐
 │ roles, permissions, users,       │  │ createUser, ban/unban,      │
 │ user_roles, role_permissions,    │  │ password reset emails       │
-│ audit_logs, system_settings      │  └─────────────────────────────┘
+│ audit_logs, system_settings,     │  └─────────────────────────────┘
+│ people/membership/administration │
 └──────────────┬───────────────────┘
                ▼
         PostgreSQL (RLS + SECURITY DEFINER helpers/triggers)
@@ -58,8 +59,15 @@ The foundation deliberately ships **no ministry module tables or UI**; placehold
 
 1. The action calls `getActionUser("<permission>")`, which returns either the active user or a user-safe error message. It never redirects, so forms can display feedback.
 2. Input is validated with Zod (`lib/validation/*`); failures map to field errors.
-3. Reads/writes use the user-scoped server client. Role assignments, profile updates and role/permission reads happen under RLS and fire audit triggers with the acting user's ID.
-4. Only operations that require the Supabase Auth Admin API use the service-role client.
+3. Reads/writes use the user-scoped server client. Role assignments, profile updates, people/membership/consent and administration mutations happen under RLS and fire audit triggers with the acting user's ID. Stage 2 actions always re-run duplicate and integrity checks on the server (for example the duplicate-person lookup and the confirmation-details/category rules) even when the client form already validated them.
+4. Only operations that require the Supabase Auth Admin API use the service-role client. No Stage 2 business read or write uses service role.
+
+### Stage 2 page and form flows
+
+- **People register** (`/people`) is a server page that loads categories, filtered people and counts using the user-scoped client, then hands data to client components for tabs, search, the add-person dialog and category management. Creating a person always calls `find_person_duplicates` server-side; when candidates exist the action returns `code: "possible_duplicates"` and requires `confirmDuplicate: true` before inserting.
+- **Person profile** (`/people/[id]`) loads the person, assignments, membership history and consent history under RLS. Mutations live in `person-dialogs.tsx`: edit/archive/restore, update membership status, record consent and withdraw consent. After a successful action the client closes the dialog, calls `router.refresh()` and the action calls `revalidatePath` so server-rendered data stays current.
+- **General Administration** (`/administration`) is a server page with a client tabbed workspace: Overview (counts and recent items), Administrative records, Meetings & minutes (meeting cards with inline attendee management) and Correspondence. Record/correspondence/meeting dialogs are mounted with explicit keys so form state resets when switching between create and edit targets.
+- **Reference numbers** are generated by PostgreSQL column defaults, so the client never supplies them. **Meeting date/time** inputs are converted between Lagos local time and UTC instants on the server (`lagosLocalToIso` / `isoToLagosLocalInput`).
 
 ### Email callback
 
@@ -126,6 +134,27 @@ All primary keys are `uuid` with `gen_random_uuid()`. Timestamps are `timestampt
 
 See [`data-dictionary/foundation.md`](data-dictionary/foundation.md) for column-level detail.
 
+### 6.1 Stage 2 data model
+
+```text
+person_categories ──< person_category_assignments >── persons ──< membership_records
+  system_key (UQ)         (person_id, category_id UQ)    │  │
+                                                         │  └──< consent_records
+                                                         │
+                                                         └──< meeting_attendees >── meetings
+                                                                                     │
+administrative_records (standalone, reference_number)                                │
+correspondence (standalone, reference_number)                                        │
+                                                              (meeting_attendees also holds attendance_status)
+```
+
+- **People side:** `person_categories` (8 seeded standard categories + custom), `persons` (one identity record, `record_status` active/archived), `person_category_assignments` (many-to-many with effective date and assignee; one active row per person/category), `membership_records` (append-only status history; current status is the newest row), `consent_records` (consent events, withdrawal updates the row).
+- **Administration side:** `administrative_records` (reference-numbered records), `meetings` (scheduled/held/cancelled, agenda and minutes), `meeting_attendees` (unique meeting+person with invited/present/absent/excused), `correspondence` (incoming/outgoing, open/in_progress/responded/closed, deadline on or after received date).
+- **Platform-managed category:** the `confirmed_member` category is inserted or removed only by the `membership_records` AFTER INSERT trigger; RLS blocks direct application assignment/removal. `system_key` cannot be set or changed through application writes.
+- **Retention:** physical deletes are revoked for persons, membership records, consent records, administrative records, meetings and correspondence. Meeting attendee rows are the only deletable administrative rows. Archiving a person is the supported alternative to deletion.
+
+Column-level detail: [`data-dictionary/people-administration.md`](data-dictionary/people-administration.md).
+
 ## 7. Authorisation model
 
 ### 7.1 Permission keys
@@ -155,6 +184,9 @@ Role assignments and role-permission mappings are configuration data, not hard-c
 | `server_time()` | `timestamptz` | Current database time, granted to authenticated/service_role only |
 | `set_updated_at()` | trigger | Maintains `updated_at` |
 | `audit_trigger_function()` | trigger | Writes insert/update/delete audit rows; skips updates that only change `updated_at` |
+| `find_person_duplicates(p_first_name, p_last_name, p_phone, p_email)` | `table(...)` (`SECURITY INVOKER`, STABLE) | Duplicate candidates for the people register; phone last-10-digit, email and full-name matching with scores 100/80/40; respects RLS on `persons`; execute granted to `authenticated`/`service_role` only |
+| `protect_person_category_system_key()` | trigger | Rejects `system_key` on insert and any change to it on update; execute revoked from all application roles |
+| `sync_confirmed_member_category()` | trigger (`SECURITY DEFINER`) | On membership insert, adds the `confirmed_member` assignment for a confirmed status or removes it otherwise; execute revoked from all application roles |
 
 All helpers use `set search_path = ''` with schema-qualified identifiers. Execution is revoked from `PUBLIC` and `anon`; only the intended roles may execute.
 
@@ -170,16 +202,32 @@ All helpers use `set search_path = ''` with schema-qualified identifiers. Execut
 | `audit_logs` | no grants | `audit_logs.view` | no grant | no grant | no grant |
 | `system_settings` | no grants | `settings.view` | `system.configure` | `system.configure` | no grant |
 
+Stage 2 tables (all `anon` access revoked):
+
+| Table | `authenticated` SELECT | INSERT | UPDATE | DELETE |
+| --- | --- | --- | --- | --- |
+| `person_categories` | `people.view` | `people.manage_categories` + `system_key IS NULL` | `people.manage_categories` | `people.manage_categories` + `system_key IS NULL` |
+| `persons` | `people.view` | `people.create` + self `created_by` | `people.edit` | no grant |
+| `person_category_assignments` | `people.view` | `people.manage_categories` + self `assigned_by` + non-`confirmed_member` category | no grant | `people.manage_categories` + non-`confirmed_member` category |
+| `membership_records` | `membership.view` | `membership.update_status` + self `created_by` | no grant | no grant |
+| `consent_records` | `people.view` | `people.edit` + self `captured_by` | `people.edit` | no grant |
+| `administrative_records` | `administration.view` | `administration.manage` + self `created_by` | `administration.manage` | no grant |
+| `meetings` | `administration.view` | `administration.manage` + self `recorded_by` | `administration.manage` | no grant |
+| `meeting_attendees` | `administration.view` | `administration.manage` | `administration.manage` | `administration.manage` |
+| `correspondence` | `administration.view` | `administration.manage` + self `created_by` | `administration.manage` | no grant |
+
 Notes:
 
 - "Active user" means `current_app_user_id() IS NOT NULL`.
 - Revoking table privileges from `anon` is deliberate: anonymous visitors cannot even probe internal tables.
+- Revoking `DELETE` from `authenticated` on protected Stage 2 tables is deliberate: the UI offers archiving/status changes instead of deletion.
 - RLS is enabled on every table. Defense-in-depth checks in the application are additional, never a replacement.
 
 ## 8. Audit logging
 
-- **Triggers:** `users` (module `users`), `roles`/`user_roles`/`role_permissions` (module `access`), `system_settings` (module `settings`).
+- **Triggers:** `users` (module `users`), `roles`/`user_roles`/`role_permissions` (module `access`), `system_settings` (module `settings`), `person_categories`/`persons`/`person_category_assignments`/`consent_records` (module `people`), `membership_records` (module `membership`), `administrative_records`/`meetings`/`meeting_attendees`/`correspondence` (module `administration`).
 - **Actions:** `insert`, `update`, `delete` derived from `lower(TG_OP)`.
+- **Stage 2 notes:** membership status changes are `insert` rows only (the table has no update/delete grant); the trigger-driven `confirmed_member` assignment write is audited as a normal assignment `insert`/`delete`; meeting attendee removals are audited deletes; reference numbers and system-managed fields are never updated by application code.
 - **Auth events:** `login` / `logout` with module `auth`, recorded through `record_auth_event()`.
 - **Noise control:** updates whose only difference is `updated_at` are skipped.
 - **Immutability:** no `INSERT`, `UPDATE`, `DELETE` or `TRUNCATE` grant on `audit_logs` to `authenticated`; RLS has only a SELECT policy requiring `audit_logs.view`. Triggers run as `SECURITY DEFINER` and write regardless.
@@ -196,14 +244,24 @@ Notes:
 | `lib/auth/session.ts` | `getCurrentUser`, `requireActiveUser`, `requirePermission`, `getActionUser` |
 | `lib/auth/redirect.ts` | Post-login redirect sanitisation |
 | `lib/navigation.ts` | Sidebar groups, items, permission filtering, lookup |
-| `lib/validation/*` | Zod schemas for auth and user management |
+| `lib/validation/*` | Zod schemas for auth, user management, common date/contact helpers, people and administration |
+| `lib/people.ts`, `lib/people-types.ts` | Membership/display helpers and UI row types |
+| `lib/administration.ts`, `lib/administration-types.ts` | Option lists, `isCorrespondenceOverdue()`, administration row types |
 | `server/actions/auth.ts` | `signIn`, `signOut`, `requestPasswordReset`, `resetPassword` |
 | `server/actions/users.ts` | `createUserAction`, `updateUserAction` |
+| `server/actions/people.ts` | Duplicate lookup, create/update person, category CRUD, assignment add/remove, membership status append, consent record/withdraw |
+| `server/actions/administration.ts` | Record CRUD, meeting CRUD, attendee add/update/remove, correspondence CRUD |
 | `components/layout/app-shell.tsx` | Responsive sidebar + topbar + user menu + sign-out |
 | `components/layout/module-placeholder.tsx` | Shared placeholder for planned modules |
+| `components/ui/field.tsx` | Shared inline field-error and native select classes |
+| `components/people/*` | Register view, add-person dialog with duplicate warning, category manager, person profile and dialogs |
+| `components/administration/*` | Tabbed administration workspace and record/meeting/correspondence dialogs |
 | `components/users/users-view.tsx` | Administrator table, create/edit dialogs |
 | `app/(auth)/*` | Split-panel authentication screens |
-| `app/(dashboard)/*` | Protected layout and pages |
+| `app/(dashboard)/people/page.tsx` | People register loader (tabs, counts, search) |
+| `app/(dashboard)/people/[id]/page.tsx` | Person profile loader (UUID guard, membership/consent history) |
+| `app/(dashboard)/administration/page.tsx` | Administration loader (records, meetings + attendees, correspondence, person options) |
+| `app/(dashboard)/*` | Protected layout and remaining pages |
 
 ### Design system
 
@@ -230,12 +288,12 @@ The sidebar uses a deep purple gradient (`#2E1659`) with white text and gold acc
 
 ## 11. Testing & CI
 
-- **Unit tests** (`tests/unit`, 28 tests): permission helpers, Zod schemas, navigation filtering and route map, redirect sanitisation, formatting helpers.
-- **Integration tests** (`tests/integration/rls.test.ts`): run against hosted Supabase using `.env.local`:
-  - anonymous SELECT on all 7 internal tables is denied;
+- **Unit tests** (`tests/unit`, 44 tests across 6 files): permission helpers, foundation/user/auth Zod schemas, navigation filtering and route map, redirect sanitisation, formatting helpers, plus Stage 2 people helpers, membership/category/consent validation, duplicate-free date helpers, Lagos datetime conversion, overdue rule and administration schemas.
+- **Integration tests** (`tests/integration/rls.test.ts`, 22 tests): run against hosted Supabase using `.env.local`:
+  - anonymous SELECT on all internal tables is denied (foundation plus Stage 2 tables), as are Stage 2 RPC calls;
   - anonymous calls to `current_app_user_id`, `current_user_has_permission`, `record_auth_event` and `server_time` fail;
-  - anonymous inserts into `system_settings` and `audit_logs` fail;
-  - optional administrator session tests (set `RLS_TEST_ADMIN_EMAIL` and `RLS_TEST_ADMIN_PASSWORD`): identity and permission resolution, `server_time`, 6 seeded roles, audit log read allowed, direct audit insert/delete denied, `record_auth_event('login')` succeeds.
+  - anonymous inserts into `system_settings`, `audit_logs` and Stage 2 tables fail;
+  - optional administrator session tests (set `RLS_TEST_ADMIN_EMAIL` and `RLS_TEST_ADMIN_PASSWORD`): identity and permission resolution, `server_time`, 6 seeded roles, audit log read allowed, direct audit insert/delete denied, `record_auth_event('login')` succeeds; Stage 2 probes verify the 8 seeded categories, duplicate-lookup RPC, empty reads on new tables, revoked deletes/updates, blocked direct `confirmed_member` assignment and immutable `system_key`.
 - **CI** (`.github/workflows/ci.yml`): Node 24, `npm ci`, lint, typecheck, unit tests, production build with placeholder Supabase env values.
 
 ## 12. Deployment
@@ -252,9 +310,12 @@ The service-role key must only be available to the server runtime (never prefixe
 
 ## 13. Extension guidelines for later stages
 
-- Add module tables via new timestamped migration files (never edit applied migrations). Include RLS in the same migration.
+- Add module tables via new timestamped migration files (never edit applied migrations). Include RLS, grants/revokes, constraints, audit triggers and any platform-managed trigger functions (`SECURITY DEFINER`, empty `search_path`, execute revoked from application roles) in the same migration, following the 0005/0006 pattern.
 - Use permission keys from the seeded catalogue; add new keys with `system.configure` role grants as needed.
-- Add server actions that call `getActionUser("<permission>")`, validate with Zod, use the user-scoped client and call `revalidatePath`.
+- Add server actions that call `getActionUser("<permission>")`, validate with Zod, use the user-scoped client, enforce business rules server-side (never rely on client-side checks alone) and call `revalidatePath`.
 - Add audit triggers for new sensitive tables using `audit_trigger_function('<module>')`.
+- Revoke `DELETE` from `authenticated` for records that must be retained; where history matters, model append-only rows as Stage 2 does for membership.
+- Store timestamps as `timestamptz`; interpret `datetime-local` input in `Africa/Lagos` via `lib/format.ts`, and derive date-only defaults with `todayDateOnly()`.
 - Register new routes in `lib/navigation.ts` and gate placeholder/live pages with `requirePermission`.
 - Keep all module routes inside `(dashboard)` so they inherit the shell, session check and navigation.
+- Add unit tests for pure helpers/schemas and extend `tests/integration/rls.test.ts` with anonymous-denial and authenticated-success/denial probes for each new table and RPC. Document every new table in `docs/data-dictionary/` and record cross-cutting choices in `docs/decisions/`.
