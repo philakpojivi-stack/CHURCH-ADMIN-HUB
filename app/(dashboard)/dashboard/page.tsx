@@ -39,6 +39,11 @@ const LIVE_ROUTES = new Set([
   "/evangelism",
   "/baptism",
   "/foundation-school",
+  "/programmes",
+  "/tasks",
+  "/documents",
+  "/notifications",
+  "/reports",
   "/users",
   "/audit-logs",
 ]);
@@ -192,22 +197,21 @@ export default async function DashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-brand-charcoal">
-                Core administration, attendance and ministry workspaces are live
+                Core administration, ministry and operations workspaces are live
               </h2>
               <Badge
                 variant="secondary"
                 className="bg-brand-lavender font-medium text-brand-purple"
               >
-                Stage 4 · Ministry Administration
+                Stage 5 · Operations &amp; Reporting
               </Badge>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              People &amp; Membership, General Administration, Church Service
-              Attendance, Evangelism &amp; Follow-up, Baptism Administration and
-              Loveworld Foundation School run on private sign-in, role-based
-              permissions, PostgreSQL Row Level Security and append-only audit
-              logging. Remaining operational modules (Programmes, Tasks,
-              Documents, Reports and AI Assistant) follow in the next stages.
+              All core administrative, attendance, ministry, programme, task,
+              private document, notification and reporting workspaces are live
+              under role-based permissions, PostgreSQL Row Level Security and
+              append-only audit logging. Next in the roadmap: AI Assistant and
+              final hardening/UAT.
             </p>
           </div>
         </CardContent>
