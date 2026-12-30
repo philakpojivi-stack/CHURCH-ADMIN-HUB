@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
   FileText,
   Info,
   Loader2,
@@ -37,6 +38,22 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  attendanceStatusLabel,
+  entryMethodLabel,
+  entryStatusTone,
+  serviceSessionStatusLabel,
+  sessionStatusTone,
+} from "@/lib/attendance";
+import type { PersonAttendanceHistoryItem } from "@/lib/attendance-types";
 import { formatDateShort, formatDateTime, getInitials } from "@/lib/format";
 import {
   membershipStatusLabel,
@@ -384,6 +401,8 @@ export function PersonProfileView({
   canEdit,
   canManageCategories,
   canUpdateMembership,
+  canViewAttendance,
+  attendanceHistory,
 }: {
   person: PersonDetail;
   currentMembership: string | null;
@@ -392,6 +411,8 @@ export function PersonProfileView({
   canEdit: boolean;
   canManageCategories: boolean;
   canUpdateMembership: boolean;
+  canViewAttendance: boolean;
+  attendanceHistory: PersonAttendanceHistoryItem[];
 }) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
@@ -709,14 +730,102 @@ export function PersonProfileView({
         </div>
       </div>
 
+      {canViewAttendance ? (
+        <Card className="shadow-sm">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ClipboardList className="size-4 text-brand-purple" />
+              Attendance history
+            </CardTitle>
+            <CardDescription>
+              Church service attendance entries recorded for this person. A
+              missing record does not imply absence, and attendance never changes
+              membership status. Counts become verified when the session register
+              is complete.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {attendanceHistory.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                No attendance entries have been recorded for this person yet. A
+                missing attendance record does not mean the person was absent.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Service date</TableHead>
+                      <TableHead>Session</TableHead>
+                      <TableHead>Attendance</TableHead>
+                      <TableHead>Entry method</TableHead>
+                      <TableHead>Register status</TableHead>
+                      <TableHead>Recorded</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {attendanceHistory.map((item) => (
+                      <TableRow key={item.recordId}>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {formatDateShort(item.serviceDate)}
+                        </TableCell>
+                        <TableCell>
+                          <Link
+                            href={`/attendance/register?session=${item.sessionId}`}
+                            className="text-sm font-medium text-brand-purple hover:underline"
+                          >
+                            {item.serviceTitle}
+                          </Link>
+                          <p className="text-xs text-muted-foreground">
+                            {item.serviceTypeName}
+                          </p>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="secondary"
+                            className={cn(
+                              "font-medium",
+                              entryStatusTone(item.attendanceStatus),
+                            )}
+                          >
+                            {attendanceStatusLabel(item.attendanceStatus)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {entryMethodLabel(item.entryMethod)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="secondary"
+                            className={cn(
+                              "font-medium",
+                              sessionStatusTone(item.sessionStatus),
+                            )}
+                          >
+                            {serviceSessionStatusLabel(item.sessionStatus)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                          {formatDateTime(item.recordedAt)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card className="border-dashed bg-white/60 shadow-sm">
         <CardHeader>
           <CardTitle className="text-base">Ministry history</CardTitle>
           <CardDescription>
-            Attendance, evangelism follow-up, baptism and Foundation School
-            records will appear here once those modules are delivered in later
-            stages. Nothing is shown for them yet because no data for those
-            modules has been recorded in this system.
+            Evangelism follow-up, baptism and Foundation School records will
+            appear here once those modules are delivered in later stages. Nothing
+            is shown for them yet because no data for those modules has been
+            recorded in this system.
           </CardDescription>
         </CardHeader>
       </Card>

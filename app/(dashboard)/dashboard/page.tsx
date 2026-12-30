@@ -14,8 +14,19 @@ import {
 } from "@/components/ui/card";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requireActiveUser } from "@/lib/auth/session";
-import { formatDateLong } from "@/lib/format";
+import {
+  mapOverviewRow,
+  mapSessionSummaryRow,
+  type RawOverviewRow,
+  type RawSessionSummaryRow,
+} from "@/lib/attendance-mappers";
+import type {
+  AttendanceOverview,
+  AttendanceSessionSummary,
+} from "@/lib/attendance-types";
+import { formatDateLong, formatDateShort } from "@/lib/format";
 import { NAV_GROUPS, type NavItem } from "@/lib/navigation";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -24,6 +35,7 @@ export const metadata: Metadata = {
 const LIVE_ROUTES = new Set([
   "/people",
   "/administration",
+  "/attendance",
   "/users",
   "/audit-logs",
 ]);
@@ -65,6 +77,12 @@ function ModuleCard({ item }: { item: NavItem }) {
   );
 }
 
+type AttendanceGlance = {
+  overview: AttendanceOverview;
+  latestSunday: AttendanceSessionSummary | null;
+  latestWednesday: AttendanceSessionSummary | null;
+};
+
 export default async function DashboardPage() {
   const user = await requireActiveUser();
   const firstName = user.fullName.trim().split(/\s+/)[0] ?? user.fullName;
@@ -79,6 +97,82 @@ export default async function DashboardPage() {
 
   const governance = permitted.filter((item) => LIVE_ROUTES.has(item.href));
   const modules = permitted.filter((item) => !LIVE_ROUTES.has(item.href));
+
+  let attendanceGlance: AttendanceGlance | null = null;
+  if (hasPermission(user, "attendance.view")) {
+    const supabase = await createClient();
+    const typesResult = await supabase
+      .from("service_types")
+      .select("id, system_key");
+    if (typesResult.error) {
+      console.error(
+        "Failed to load service types for dashboard:",
+        typesResult.error.message,
+      );
+    }
+    const types = (typesResult.data ?? []) as { id: string; system_key: string | null }[];
+    const sundayType = types.find((type) => type.system_key === "sunday_service");
+    const wednesdayType = types.find(
+      (type) => type.system_key === "wednesday_service",
+    );
+
+    const [overviewResult, sundayResult, wednesdayResult] = await Promise.all([
+      supabase.rpc("get_attendance_overview", {
+        p_date_from: null,
+        p_date_to: null,
+        p_service_type_id: null,
+      }),
+      sundayType
+        ? supabase.rpc("get_attendance_session_summaries", {
+            p_date_from: null,
+            p_date_to: null,
+            p_service_type_id: sundayType.id,
+            p_status: null,
+            p_limit: 1,
+          })
+        : Promise.resolve({ data: [], error: null }),
+      wednesdayType
+        ? supabase.rpc("get_attendance_session_summaries", {
+            p_date_from: null,
+            p_date_to: null,
+            p_service_type_id: wednesdayType.id,
+            p_status: null,
+            p_limit: 1,
+          })
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+    if (overviewResult.error) {
+      console.error(
+        "Failed to load attendance overview for dashboard:",
+        overviewResult.error.message,
+      );
+    }
+    if (sundayResult.error) {
+      console.error(
+        "Failed to load latest Sunday attendance:",
+        sundayResult.error.message,
+      );
+    }
+    if (wednesdayResult.error) {
+      console.error(
+        "Failed to load latest Wednesday attendance:",
+        wednesdayResult.error.message,
+      );
+    }
+
+    attendanceGlance = {
+      overview: mapOverviewRow(
+        ((overviewResult.data ?? []) as RawOverviewRow[])[0],
+      ),
+      latestSunday:
+        ((sundayResult.data ?? []) as RawSessionSummaryRow[])
+          .map(mapSessionSummaryRow)[0] ?? null,
+      latestWednesday:
+        ((wednesdayResult.data ?? []) as RawSessionSummaryRow[])
+          .map(mapSessionSummaryRow)[0] ?? null,
+    };
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -95,27 +189,119 @@ export default async function DashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold text-brand-charcoal">
-                Core administration workspace is live
+                Core administration and attendance workspaces are live
               </h2>
               <Badge
                 variant="secondary"
                 className="bg-brand-lavender font-medium text-brand-purple"
               >
-                Stage 2 · Core Administration
+                Stage 3 · Church Service Attendance
               </Badge>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              People &amp; Membership and General Administration now run on the
-              foundation of private sign-in, role-based permissions, PostgreSQL
-              Row Level Security and append-only audit logging. Categories,
-              membership history, consent records, administrative records,
-              meetings and minutes, and correspondence tracking are live. The
-              remaining ministry modules will be delivered in the approved
-              implementation sequence.
+              People &amp; Membership, General Administration and Church Service
+              Attendance run on private sign-in, role-based permissions,
+              PostgreSQL Row Level Security and append-only audit logging. Service
+              sessions, attendance registers, visitor duplicate checks,
+              batch/CSV entry, verification workflow and verified attendance
+              reports are live. Remaining ministry modules will follow the
+              approved implementation sequence.
             </p>
           </div>
         </CardContent>
       </Card>
+
+      {attendanceGlance ? (
+        <Card className="bg-white/80 shadow-sm">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle className="text-base">Attendance at a glance</CardTitle>
+              <CardDescription>
+                Verified attendance from complete, verified registers only.
+                Pending registers ({attendanceGlance.overview.pendingSessions})
+                are excluded.
+              </CardDescription>
+            </div>
+            <Link
+              href="/attendance"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-purple hover:underline"
+            >
+              Open attendance
+              <ArrowUpRight className="size-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-border/70 bg-white p-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Verified entries
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-brand-charcoal">
+                {attendanceGlance.overview.verifiedEntries}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Present attendance instances
+              </p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-white p-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                Unique attendees
+              </p>
+              <p className="mt-1 text-2xl font-semibold text-brand-charcoal">
+                {attendanceGlance.overview.uniqueAttendees}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Distinct people present
+              </p>
+            </div>
+            {[
+              {
+                label: "Latest Sunday",
+                summary: attendanceGlance.latestSunday,
+              },
+              {
+                label: "Latest Wednesday",
+                summary: attendanceGlance.latestWednesday,
+              },
+            ].map((entry) => (
+              <div
+                key={entry.label}
+                className="rounded-lg border border-border/70 bg-white p-3"
+              >
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {entry.label}
+                </p>
+                {entry.summary ? (
+                  <>
+                    <p className="mt-1 text-sm font-semibold text-brand-charcoal">
+                      {formatDateShort(entry.summary.serviceDate)} · Present{" "}
+                      {entry.summary.presentCount}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {entry.summary.serviceTitle}
+                      {entry.summary.status === "complete"
+                        ? " · verified"
+                        : entry.summary.status === "cancelled"
+                          ? " · cancelled"
+                          : " · provisional"}
+                    </p>
+                    <Link
+                      href={`/attendance/register?session=${entry.summary.id}`}
+                      className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-purple hover:underline"
+                    >
+                      Open register
+                      <ArrowUpRight className="size-3" />
+                    </Link>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Not recorded yet
+                  </p>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {governance.length > 0 ? (
         <section className="space-y-3">

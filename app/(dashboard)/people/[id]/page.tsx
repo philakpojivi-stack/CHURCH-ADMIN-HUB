@@ -6,6 +6,12 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import { getCurrentMembership } from "@/lib/people";
 import type {
+  AttendanceEntryMethod,
+  AttendanceEntryStatus,
+  PersonAttendanceHistoryItem,
+  ServiceSessionStatus,
+} from "@/lib/attendance-types";
+import type {
   ConsentRecord,
   MembershipRecord,
   MembershipStatus,
@@ -76,6 +82,29 @@ type RawPerson = {
     | null;
 };
 
+type RawAttendanceHistory = {
+  id: string;
+  attendance_status: string;
+  entry_method: string;
+  created_at: string;
+  service_sessions:
+    | {
+        id: string;
+        service_date: string;
+        service_title: string;
+        attendance_status: string;
+        service_types: { name: string } | { name: string }[] | null;
+      }
+    | {
+        id: string;
+        service_date: string;
+        service_title: string;
+        attendance_status: string;
+        service_types: { name: string } | { name: string }[] | null;
+      }[]
+    | null;
+};
+
 function single<T>(value: T | T[] | null | undefined): T | null {
   if (value == null) return null;
   return Array.isArray(value) ? (value[0] ?? null) : value;
@@ -93,8 +122,9 @@ export default async function PersonProfilePage({
   }
 
   const supabase = await createClient();
+  const canViewAttendance = hasPermission(currentUser, "attendance.view");
 
-  const [personResult, categoriesResult] = await Promise.all([
+  const [personResult, categoriesResult, attendanceResult] = await Promise.all([
     supabase
       .from("persons")
       .select(
@@ -127,6 +157,20 @@ export default async function PersonProfilePage({
       .from("person_categories")
       .select("id, category_name, description, system_key")
       .order("category_name", { ascending: true }),
+    canViewAttendance
+      ? supabase
+          .from("attendance_records")
+          .select(
+            `id, attendance_status, entry_method, created_at,
+             service_sessions!inner (
+               id, service_date, service_title, attendance_status,
+               service_types ( name )
+             )`,
+          )
+          .eq("person_id", id)
+          .order("created_at", { ascending: false })
+          .limit(200)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   if (personResult.error) {
@@ -140,6 +184,12 @@ export default async function PersonProfilePage({
     console.error(
       "Failed to load person categories:",
       categoriesResult.error.message,
+    );
+  }
+  if (attendanceResult.error) {
+    console.error(
+      "Failed to load attendance history:",
+      attendanceResult.error.message,
     );
   }
 
@@ -216,6 +266,33 @@ export default async function PersonProfilePage({
 
   const currentMembership = getCurrentMembership(person.memberships);
 
+  const attendanceHistory: PersonAttendanceHistoryItem[] = (
+    (attendanceResult.data ?? []) as unknown as RawAttendanceHistory[]
+  )
+    .map((row) => {
+      const session = single(row.service_sessions);
+      if (!session) return null;
+      const serviceType = single(session.service_types);
+      return {
+        recordId: row.id,
+        sessionId: session.id,
+        serviceDate: session.service_date,
+        serviceTitle: session.service_title,
+        serviceTypeName: serviceType?.name ?? "Service",
+        sessionStatus: session.attendance_status as ServiceSessionStatus,
+        attendanceStatus: row.attendance_status as AttendanceEntryStatus,
+        entryMethod: row.entry_method as AttendanceEntryMethod,
+        recordedAt: row.created_at,
+      } satisfies PersonAttendanceHistoryItem;
+    })
+    .filter((item): item is PersonAttendanceHistoryItem => item !== null)
+    .sort((a, b) => {
+      if (a.serviceDate !== b.serviceDate) {
+        return a.serviceDate < b.serviceDate ? 1 : -1;
+      }
+      return new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime();
+    });
+
   return (
     <PersonProfileView
       person={person}
@@ -225,6 +302,8 @@ export default async function PersonProfilePage({
       canEdit={hasPermission(currentUser, "people.edit")}
       canManageCategories={hasPermission(currentUser, "people.manage_categories")}
       canUpdateMembership={hasPermission(currentUser, "membership.update_status")}
+      canViewAttendance={canViewAttendance}
+      attendanceHistory={attendanceHistory}
     />
   );
 }
