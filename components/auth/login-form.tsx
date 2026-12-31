@@ -34,22 +34,29 @@ export function LoginForm({
   function onSubmit(values: LoginInput) {
     setServerError(null);
     startTransition(async () => {
-      const result = await signIn(values);
+      try {
+        const result = await signIn(values);
 
-      if (!result.ok) {
-        if (result.fieldErrors) {
-          for (const [field, message] of Object.entries(result.fieldErrors)) {
-            if (field === "email" || field === "password") {
-              form.setError(field, { message });
+        if (!result.ok) {
+          if (result.fieldErrors) {
+            for (const [field, message] of Object.entries(result.fieldErrors)) {
+              if (field === "email" || field === "password") {
+                form.setError(field, { message });
+              }
             }
           }
+          setServerError(result.message);
+          return;
         }
-        setServerError(result.message);
-        return;
-      }
 
-      router.replace(nextPath);
-      router.refresh();
+        router.replace(nextPath);
+        router.refresh();
+      } catch (error) {
+        console.error("Sign-in request failed:", error);
+        setServerError(
+          "We could not complete sign-in because the server connection was interrupted. Refresh this page and try again.",
+        );
+      }
     });
   }
 
