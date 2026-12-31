@@ -1083,8 +1083,7 @@ export function AdministrationView({
 
       <p className="text-xs text-muted-foreground">
         Records are never deleted. Updates and status changes are captured in
-        the audit log. Official document attachments will be linked when the
-        Documents module is delivered.
+        the audit log.
       </p>
 
       {canManage && recordDialog ? (

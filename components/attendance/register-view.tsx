@@ -562,8 +562,7 @@ export function RegisterView({
             })}
             {actions.length === 0 ? (
               <span className="text-xs text-muted-foreground">
-                No register status actions are available to your role at this
-                stage.
+                No register status actions are available to your role.
               </span>
             ) : null}
             {actions.includes("submit") && records.length === 0 ? (

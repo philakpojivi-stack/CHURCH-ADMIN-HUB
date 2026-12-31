@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { NAV_ICONS } from "@/components/layout/nav-icons";
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -32,47 +31,16 @@ export const metadata: Metadata = {
   title: "Dashboard",
 };
 
-const LIVE_ROUTES = new Set([
-  "/people",
-  "/administration",
-  "/attendance",
-  "/evangelism",
-  "/baptism",
-  "/foundation-school",
-  "/programmes",
-  "/tasks",
-  "/documents",
-  "/notifications",
-  "/reports",
-  "/ai-assistant",
-  "/users",
-  "/audit-logs",
-  "/settings",
-]);
-
 function ModuleCard({ item }: { item: NavItem }) {
   const Icon = NAV_ICONS[item.icon];
-  const live = LIVE_ROUTES.has(item.href);
 
   return (
     <Link
       href={item.href}
       className="group flex flex-col gap-3 rounded-xl border border-border/80 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex size-10 items-center justify-center rounded-lg bg-brand-lavender text-brand-purple">
-          <Icon className="size-4.5" />
-        </div>
-        <Badge
-          variant="secondary"
-          className={
-            live
-              ? "border border-emerald-200 bg-emerald-50 font-medium text-emerald-700"
-              : "bg-muted font-medium text-muted-foreground"
-          }
-        >
-          {live ? "Live" : "Planned"}
-        </Badge>
+      <div className="flex size-10 items-center justify-center rounded-lg bg-brand-lavender text-brand-purple">
+        <Icon className="size-4.5" />
       </div>
       <div className="space-y-1">
         <p className="flex items-center justify-between text-sm font-semibold text-foreground">
@@ -104,9 +72,6 @@ export default async function DashboardPage() {
       item.href !== "/dashboard" &&
       (!item.permission || hasPermission(user, item.permission)),
   );
-
-  const governance = permitted.filter((item) => LIVE_ROUTES.has(item.href));
-  const modules = permitted.filter((item) => !LIVE_ROUTES.has(item.href));
 
   let attendanceGlance: AttendanceGlance | null = null;
   if (hasPermission(user, "attendance.view")) {
@@ -190,34 +155,6 @@ export default async function DashboardPage() {
         title={`Welcome back, ${firstName}`}
         description={`${today} · Signed in as ${user.roles.map((role) => role.name).join(", ") || "Administrator"}.`}
       />
-
-      <Card className="overflow-hidden border-primary/10 border-l-4 border-l-brand-gold shadow-sm">
-        <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-lavender text-brand-purple">
-            <ShieldCheck className="size-5" />
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-semibold text-brand-charcoal">
-                All administrative workspaces, settings and launch hardening are live
-              </h2>
-              <Badge
-                variant="secondary"
-                className="bg-brand-lavender font-medium text-brand-purple"
-              >
-                Stage 7 · Settings &amp; Launch Readiness
-              </Badge>
-            </div>
-            <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
-              Church administration, ministry records, attendance, operations,
-              the permission-aware AI Assistant and System Settings are live
-              under role-based permissions, PostgreSQL Row Level Security and
-              append-only audit logging. UAT and production launch checklists
-              are documented under docs/operations.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
 
       {attendanceGlance ? (
         <Card className="bg-white/80 shadow-sm">
@@ -311,37 +248,13 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
-      {governance.length > 0 ? (
+      {permitted.length > 0 ? (
         <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-purple">
-              Live workspaces
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Available now in your permission scope.
-            </p>
-          </div>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-purple">
+            Workspaces
+          </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {governance.map((item) => (
-              <ModuleCard key={item.href} item={item} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {modules.length > 0 ? (
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-purple">
-              Module workspace
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Routes are protected and ready. Modules marked “Planned” will be
-              implemented in later stages.
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {modules.map((item) => (
+            {permitted.map((item) => (
               <ModuleCard key={item.href} item={item} />
             ))}
           </div>
@@ -351,10 +264,7 @@ export default async function DashboardPage() {
       <Card className="bg-white/70 shadow-sm">
         <CardHeader>
           <CardTitle className="text-base">Your access scope</CardTitle>
-          <CardDescription>
-            Permissions are enforced by server-side checks and PostgreSQL Row
-            Level Security — the interface is not the security boundary.
-          </CardDescription>
+          <CardDescription>Permissions assigned to your role.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-1.5">
           {user.permissions.map((permission) => (

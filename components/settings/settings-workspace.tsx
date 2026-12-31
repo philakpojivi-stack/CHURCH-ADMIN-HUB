@@ -542,11 +542,6 @@ export function SettingsWorkspace({
                   <Link href="/people">Membership categories</Link>
                 </Button>
               </div>
-              <p className="rounded-lg border border-border/70 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                Backups, restore drills and launch readiness are operational
-                procedures documented in the repository under{" "}
-                <code className="font-mono">docs/operations/</code>.
-              </p>
             </CardContent>
           </Card>
           </div>
