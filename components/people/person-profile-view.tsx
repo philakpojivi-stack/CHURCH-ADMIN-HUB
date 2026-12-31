@@ -26,6 +26,7 @@ import {
   RecordConsentDialog,
   WithdrawConsentDialog,
 } from "@/components/people/person-dialogs";
+import { PersonMinistryHistory } from "@/components/people/person-ministry-history";
 import { FieldError, NATIVE_SELECT_CLASSES } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,7 @@ import {
   type PersonCategory,
   type PersonCategoryAssignment,
   type PersonDetail,
+  type PersonMinistryHistory as PersonMinistryHistoryData,
 } from "@/lib/people-types";
 import { cn } from "@/lib/utils";
 import {
@@ -403,6 +405,10 @@ export function PersonProfileView({
   canUpdateMembership,
   canViewAttendance,
   attendanceHistory,
+  canViewEvangelism,
+  canViewBaptism,
+  canViewFoundationSchool,
+  ministryHistory,
 }: {
   person: PersonDetail;
   currentMembership: string | null;
@@ -413,6 +419,10 @@ export function PersonProfileView({
   canUpdateMembership: boolean;
   canViewAttendance: boolean;
   attendanceHistory: PersonAttendanceHistoryItem[];
+  canViewEvangelism: boolean;
+  canViewBaptism: boolean;
+  canViewFoundationSchool: boolean;
+  ministryHistory: PersonMinistryHistoryData;
 }) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
@@ -818,17 +828,15 @@ export function PersonProfileView({
         </Card>
       ) : null}
 
-      <Card className="border-dashed bg-white/60 shadow-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Ministry history</CardTitle>
-          <CardDescription>
-            Evangelism follow-up, baptism and Foundation School records will
-            appear here once those modules are delivered in later stages. Nothing
-            is shown for them yet because no data for those modules has been
-            recorded in this system.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      {canViewEvangelism || canViewBaptism || canViewFoundationSchool ? (
+        <PersonMinistryHistory
+          history={ministryHistory}
+          today={today}
+          canViewEvangelism={canViewEvangelism}
+          canViewBaptism={canViewBaptism}
+          canViewFoundationSchool={canViewFoundationSchool}
+        />
+      ) : null}
 
       {canEdit ? (
         <EditPersonDialog

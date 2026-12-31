@@ -39,5 +39,13 @@ export const updateUserSchema = z.object({
   roleIds: roleIdsSchema,
 });
 
+export const rolePermissionUpdateSchema = z.object({
+  roleId: z.string().uuid("Invalid role reference."),
+  permissionIds: z
+    .array(z.string().uuid("Invalid permission reference."))
+    .max(200, "Too many permissions selected."),
+});
+
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type RolePermissionUpdateInput = z.infer<typeof rolePermissionUpdateSchema>;

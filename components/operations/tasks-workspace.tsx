@@ -347,9 +347,7 @@ function TaskDialog({
     task?.priority ?? "medium",
   );
   const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
-  const [status, setStatus] = useState<TaskStatus>(
-    task?.status ?? "not_started",
-  );
+  const [status] = useState<TaskStatus>(task?.status ?? "not_started");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

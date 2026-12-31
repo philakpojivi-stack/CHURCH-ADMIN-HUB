@@ -44,6 +44,7 @@ import { FieldError, NATIVE_SELECT_CLASSES } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { PermissionMatrix } from "@/components/settings/permission-matrix";
 import { formatDateTime } from "@/lib/format";
 import { isSystemServiceType } from "@/lib/settings";
 import type {
@@ -55,6 +56,10 @@ import type {
   ServiceTypeSettingRow,
   SettingUpdatedAt,
 } from "@/lib/settings-types";
+import type {
+  PermissionOption,
+  RolePermissionMatrix,
+} from "@/lib/users-types";
 import {
   deleteServiceTypeAction,
   saveAiSettingsAction,
@@ -89,6 +94,9 @@ type Props = {
   serviceTypes: ServiceTypeSettingRow[];
   updatedAt: SettingUpdatedAt;
   canManage: boolean;
+  canConfigure: boolean;
+  roles: RolePermissionMatrix[];
+  permissions: PermissionOption[];
 };
 
 export function SettingsWorkspace({
@@ -100,6 +108,9 @@ export function SettingsWorkspace({
   serviceTypes,
   updatedAt,
   canManage,
+  canConfigure,
+  roles,
+  permissions,
 }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("overview");
@@ -457,7 +468,8 @@ export function SettingsWorkspace({
       )}
 
       {tab === "retention-access" && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
           <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -512,10 +524,12 @@ export function SettingsWorkspace({
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Role assignments, account suspension and permission matrices
-                are managed from User Management. Every security-sensitive
-                mutation is captured in the audit log, including settings
-                changes made here.
+                Role assignments and account suspension are managed from User
+                Management. The permission matrix below controls what each role
+                can do and requires the{" "}
+                <code className="font-mono text-xs">system.configure</code>{" "}
+                permission to edit. Every security-sensitive mutation is
+                captured in the audit log, including settings changes made here.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm" variant="outline">
@@ -535,6 +549,16 @@ export function SettingsWorkspace({
               </p>
             </CardContent>
           </Card>
+          </div>
+
+          <PermissionMatrix
+            key={`${canConfigure ? "edit" : "view"}|${roles
+              .map((role) => `${role.id}:${role.permissionIds.join(",")}`)
+              .join("|")}|${permissions.length}`}
+            roles={roles}
+            permissions={permissions}
+            canConfigure={canConfigure}
+          />
         </div>
       )}
 

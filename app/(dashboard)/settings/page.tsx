@@ -16,6 +16,10 @@ import type {
   SettingKey,
   SettingUpdatedAt,
 } from "@/lib/settings-types";
+import type {
+  PermissionOption,
+  RolePermissionMatrix,
+} from "@/lib/users-types";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -44,12 +48,33 @@ const KNOWN_KEYS: SettingKey[] = [
   "ai_settings",
 ];
 
+type RawRole = {
+  id: string;
+  role_name: string;
+  description: string | null;
+  is_system_role: boolean;
+};
+
+type RawPermission = {
+  id: string;
+  permission_key: string;
+  module: string;
+  description: string | null;
+};
+
 export default async function SettingsPage() {
   const user = await requirePermission("settings.view");
   const canManage = hasPermission(user, "settings.manage");
+  const canConfigure = hasPermission(user, "system.configure");
   const supabase = await createClient();
 
-  const [settingsRes, serviceTypesRes] = await Promise.all([
+  const [
+    settingsRes,
+    serviceTypesRes,
+    rolesRes,
+    permissionsRes,
+    rolePermissionsRes,
+  ] = await Promise.all([
     supabase
       .from("system_settings")
       .select("setting_key, setting_value, updated_at")
@@ -58,6 +83,15 @@ export default async function SettingsPage() {
       .from("service_types")
       .select("id, name, system_key, description, is_active, created_at, updated_at")
       .order("name", { ascending: true }),
+    supabase
+      .from("roles")
+      .select("id, role_name, description, is_system_role")
+      .order("role_name", { ascending: true }),
+    supabase
+      .from("permissions")
+      .select("id, permission_key, module, description")
+      .order("permission_key", { ascending: true }),
+    supabase.from("role_permissions").select("role_id, permission_id"),
   ]);
 
   if (settingsRes.error) {
@@ -69,6 +103,51 @@ export default async function SettingsPage() {
       serviceTypesRes.error.message,
     );
   }
+  if (rolesRes.error) {
+    console.error("Failed to load roles for settings:", rolesRes.error.message);
+  }
+  if (permissionsRes.error) {
+    console.error(
+      "Failed to load permissions for settings:",
+      permissionsRes.error.message,
+    );
+  }
+  if (rolePermissionsRes.error) {
+    console.error(
+      "Failed to load role permissions for settings:",
+      rolePermissionsRes.error.message,
+    );
+  }
+
+  const rolePermissionRows = (rolePermissionsRes.data ?? []) as {
+    role_id: string;
+    permission_id: string;
+  }[];
+  const permissionsByRole = new Map<string, string[]>();
+  for (const row of rolePermissionRows) {
+    const list = permissionsByRole.get(row.role_id) ?? [];
+    list.push(row.permission_id);
+    permissionsByRole.set(row.role_id, list);
+  }
+
+  const roles: RolePermissionMatrix[] = (
+    (rolesRes.data ?? []) as RawRole[]
+  ).map((row) => ({
+    id: row.id,
+    name: row.role_name,
+    description: row.description,
+    isSystemRole: row.is_system_role,
+    permissionIds: permissionsByRole.get(row.id) ?? [],
+  }));
+
+  const permissions: PermissionOption[] = (
+    (permissionsRes.data ?? []) as RawPermission[]
+  ).map((row) => ({
+    id: row.id,
+    key: row.permission_key,
+    module: row.module,
+    description: row.description,
+  }));
 
   const settingRows = (settingsRes.data ?? []) as RawSettingRow[];
   const values = new Map(settingRows.map((row) => [row.setting_key, row.setting_value]));
@@ -110,6 +189,9 @@ export default async function SettingsPage() {
         serviceTypes={serviceTypes}
         updatedAt={updatedAt}
         canManage={canManage}
+        canConfigure={canConfigure}
+        roles={roles}
+        permissions={permissions}
       />
     </div>
   );

@@ -62,20 +62,120 @@ type RawPerson = {
   membership_records: RawMembership[] | null;
 };
 
+const PAGE_SIZE = 25;
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
 function single<T>(value: T | T[] | null | undefined): T | null {
   if (value == null) return null;
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
+function buildPeopleListQuery(
+  supabase: Supabase,
+  options: {
+    select: string;
+    tab: string;
+    categoryFilterId: string | null;
+    tokens: string[];
+  },
+) {
+  let listQuery = supabase
+    .from("persons")
+    .select(options.select, { count: "exact" })
+    .order("last_name", { ascending: true })
+    .order("first_name", { ascending: true })
+    .order("created_at", {
+      referencedTable: "membership_records",
+      ascending: false,
+    });
+
+  if (options.tab === "archived") {
+    listQuery = listQuery.eq("record_status", "archived");
+  } else {
+    listQuery = listQuery.eq("record_status", "active");
+  }
+  if (options.categoryFilterId) {
+    listQuery = listQuery.eq(
+      "person_category_assignments.category_id",
+      options.categoryFilterId,
+    );
+  }
+
+  for (const token of options.tokens) {
+    listQuery = listQuery.or(
+      [
+        `first_name.ilike.%${token}%`,
+        `middle_name.ilike.%${token}%`,
+        `last_name.ilike.%${token}%`,
+        `preferred_name.ilike.%${token}%`,
+        `phone.ilike.%${token}%`,
+        `email.ilike.%${token}%`,
+      ].join(","),
+    );
+  }
+
+  return listQuery;
+}
+
+function buildPeopleCountQuery(
+  supabase: Supabase,
+  options: {
+    tab: string;
+    categoryFilterId: string | null;
+    tokens: string[];
+  },
+) {
+  let countQuery = supabase
+    .from("persons")
+    .select(
+      options.categoryFilterId
+        ? "id, person_category_assignments!inner(id)"
+        : "id",
+      { count: "exact", head: true },
+    );
+
+  if (options.tab === "archived") {
+    countQuery = countQuery.eq("record_status", "archived");
+  } else {
+    countQuery = countQuery.eq("record_status", "active");
+  }
+  if (options.categoryFilterId) {
+    countQuery = countQuery.eq(
+      "person_category_assignments.category_id",
+      options.categoryFilterId,
+    );
+  }
+
+  for (const token of options.tokens) {
+    countQuery = countQuery.or(
+      [
+        `first_name.ilike.%${token}%`,
+        `middle_name.ilike.%${token}%`,
+        `last_name.ilike.%${token}%`,
+        `preferred_name.ilike.%${token}%`,
+        `phone.ilike.%${token}%`,
+        `email.ilike.%${token}%`,
+      ].join(","),
+    );
+  }
+
+  return countQuery;
+}
+
 export default async function PeoplePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; tab?: string }>;
+  searchParams: Promise<{ q?: string; tab?: string; page?: string }>;
 }) {
   const currentUser = await requirePermission("people.view");
   const params = await searchParams;
   const query = (typeof params.q === "string" ? params.q : "").trim().slice(0, 100);
   const rawTab = typeof params.tab === "string" ? params.tab : "all";
+  const rawPage = typeof params.page === "string" ? params.page.trim() : "";
+  const requestedPage = /^\d+$/.test(rawPage)
+    ? Math.min(Math.max(Number.parseInt(rawPage, 10), 1), 100000)
+    : 1;
 
   const supabase = await createClient();
 
@@ -126,54 +226,19 @@ export default async function PeoplePage({
   const assignmentsSelect = categoryFilterId
     ? "person_category_assignments!inner"
     : "person_category_assignments";
-  let listQuery = supabase
-    .from("persons")
-    .select(
-      `id, first_name, middle_name, last_name, preferred_name, phone, email, date_of_birth,
+  const select = `id, first_name, middle_name, last_name, preferred_name, phone, email, date_of_birth,
        record_status, updated_at,
        ${assignmentsSelect} (
          id, effective_date, notes, created_at,
          person_categories ( id, category_name, description, system_key )
        ),
-       membership_records ( membership_status, created_at )`,
-    )
-    .order("last_name", { ascending: true })
-    .order("first_name", { ascending: true })
-    .order("created_at", {
-      referencedTable: "membership_records",
-      ascending: false,
-    })
-    .limit(200);
-
-  if (tab === "archived") {
-    listQuery = listQuery.eq("record_status", "archived");
-  } else {
-    listQuery = listQuery.eq("record_status", "active");
-  }
-  if (categoryFilterId) {
-    listQuery = listQuery.eq(
-      "person_category_assignments.category_id",
-      categoryFilterId,
-    );
-  }
+       membership_records ( membership_status, created_at )`;
 
   const tokens = query
     .split(/\s+/)
     .map((token) => token.replace(/[(),%_*\\"]/g, ""))
     .filter(Boolean)
     .slice(0, 4);
-  for (const token of tokens) {
-    listQuery = listQuery.or(
-      [
-        `first_name.ilike.%${token}%`,
-        `middle_name.ilike.%${token}%`,
-        `last_name.ilike.%${token}%`,
-        `preferred_name.ilike.%${token}%`,
-        `phone.ilike.%${token}%`,
-        `email.ilike.%${token}%`,
-      ].join(","),
-    );
-  }
 
   const countQuery = (status: "active" | "archived") =>
     supabase
@@ -189,13 +254,50 @@ export default async function PeoplePage({
         .eq("persons.record_status", "active")
     : Promise.resolve({ count: 0, error: null });
 
-  const [listResult, activeCountResult, archivedCountResult, confirmedCountResult] =
+  const fetchPage = (pageNumber: number) =>
+    buildPeopleListQuery(supabase, {
+      select,
+      tab,
+      categoryFilterId,
+      tokens,
+    }).range((pageNumber - 1) * PAGE_SIZE, pageNumber * PAGE_SIZE - 1);
+
+  const filteredCountOptions = { tab, categoryFilterId, tokens };
+  const [initialListResult, activeCountResult, archivedCountResult, confirmedCountResult] =
     await Promise.all([
-      listQuery,
+      fetchPage(requestedPage),
       countQuery("active"),
       countQuery("archived"),
       confirmedCountQuery,
     ]);
+
+  let listResult = initialListResult;
+  let page = requestedPage;
+  let totalFiltered = listResult.count ?? 0;
+
+  // A page number past the end makes PostgREST return a 416 range error with no
+  // count, so recover the true total, clamp the page and fetch its records.
+  if (listResult.error) {
+    const totalResult = await buildPeopleCountQuery(
+      supabase,
+      filteredCountOptions,
+    );
+    if (totalResult.error) {
+      console.error(
+        "Failed to count filtered people:",
+        totalResult.error.message,
+      );
+    } else {
+      totalFiltered = totalResult.count ?? 0;
+      const countedPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+      page = totalFiltered === 0 ? 1 : Math.min(requestedPage, countedPages);
+      listResult = await fetchPage(page);
+    }
+  } else if (totalFiltered === 0) {
+    page = 1;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
 
   if (listResult.error) {
     console.error("Failed to load people:", listResult.error.message);
@@ -262,7 +364,7 @@ export default async function PeoplePage({
 
   return (
     <PeopleView
-      key={`${tab}|${query}`}
+      key={`${tab}|${query}|${page}`}
       people={people}
       categories={categories}
       totals={{
@@ -272,6 +374,10 @@ export default async function PeoplePage({
       }}
       tab={tab}
       query={query}
+      page={page}
+      pageSize={PAGE_SIZE}
+      total={totalFiltered}
+      totalPages={totalPages}
       canCreate={hasPermission(currentUser, "people.create")}
       canManageCategories={hasPermission(currentUser, "people.manage_categories")}
     />

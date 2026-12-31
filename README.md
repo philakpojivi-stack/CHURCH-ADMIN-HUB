@@ -27,7 +27,7 @@ Built from the approved Development Blueprint and Implementation Plan. The appli
 - **Foundation School defaults** (`foundation_school_settings`): default class level and student status prefill new class/student forms. Existing records are never changed.
 - **Notification settings** (`notification_settings`): database trigger respects the task-assignment notification toggle; existing notifications are retained when disabled.
 - **AI settings** (`ai_settings`): optionally disable external AI synthesis or hide recommendations for all users; deterministic verified summaries and permissions remain unchanged.
-- **Data retention and access governance** tab: explains the append-only, archive-first retention posture and links to user management, audit logs and membership categories.
+- **Data retention and access governance** tab: explains the append-only, archive-first retention posture, shows the editable role permission matrix (requires `system.configure`; the Super Administrator role stays locked to full access) and links to user management, audit logs and membership categories.
 - **Hardening migration `0013`** replaces `system.configure` settings write policies with `settings.manage` + self `updated_by`, adds service-type management policies and key protection, updates the notification trigger and adds the permission-scoped `get_ai_runtime_settings()` RPC.
 - **Migration `0014`** adds `get_workspace_defaults()` so active operational users can prefill forms without read access to the whole `system_settings` table.
 - **Launch documentation:** `docs/operations/uat-and-launch-checklist.md`, `docs/operations/security-and-backup.md`, ADR 0007 and a Stages 4–7 data dictionary.
@@ -59,17 +59,17 @@ Built from the approved Development Blueprint and Implementation Plan. The appli
 
 ### Stage 2 - Core Administration
 
-- **People & Membership** (`/people`, `/people/[id]`): searchable register with category tabs, duplicate-detected person creation, profile, archive/restore, custom category management, append-only membership history with automatic Confirmed member category sync, and consent records.
+- **People & Membership** (`/people`, `/people/[id]`): searchable, paginated register (25 records per page) with category tabs, duplicate-detected person creation, profile, archive/restore, custom category management, append-only membership history with automatic Confirmed member category sync, and consent records. Person profiles include permission-filtered **Ministry history**: evangelism contacts, follow-up assignments/outcomes, baptism candidate/session records and Foundation School enrolments (alongside attendance history).
 - **General Administration** (`/administration`): administrative records (`ORE-ADM-YYYY-####`), meetings and minutes with Lagos-local time and attendee lists, and correspondence (`ORE-COR-YYYY-####`) with deadlines/overdue badges.
 - People, membership, consent, records, meetings and correspondence are retained (no application delete grants except meeting attendee removal for corrections).
 
 ### Stage 1 - Foundation
 
-- **Private authentication:** email/password sign-in, forgot-password and reset-password flows, no sign-up route. Password recovery uses Supabase Auth email links through `/auth/callback`.
+- **Private authentication:** email/password sign-in, forgot-password and reset-password flows, no sign-up route. Password recovery uses Supabase Auth email links through `/auth/callback`. Signed-in administrators can change their own password from the account menu (top-right) by confirming their current password — useful for replacing a temporary bootstrap password without email.
 - **Authorisation in depth:** `proxy.ts` refreshes sessions and blocks unauthenticated navigation; dashboard layouts and pages gate routes by permission; server actions re-check permissions; PostgreSQL RLS is the final boundary for every query.
-- **Roles & permissions:** 6 seeded roles and 47 permission keys matching the blueprint permission matrix. Suspended accounts are denied by RLS helpers, the server session layer and Supabase Auth bans.
+- **Roles & permissions:** 6 seeded roles and 47 permission keys matching the blueprint permission matrix. `system.configure` holders can edit role grants in Settings > Retention & Access (audited; Super Administrator locked; self-lockout guard). Suspended accounts are denied by RLS helpers, the server session layer and Supabase Auth bans.
 - **Administrator provisioning:** Super Administrators (or any role with `users.manage`) create accounts, edit profiles, assign roles and suspend/reactivate accounts. Administrators cannot change their own roles/status.
-- **Append-only audit logs:** triggers record changes across all modules; sign-in/sign-out events use `record_auth_event()`. Application sessions cannot write audit rows.
+- **Append-only audit logs:** triggers record changes across all modules; sign-in/sign-out events use `record_auth_event()`. Application sessions cannot write audit rows. `/audit-logs` supports module/action/actor/date filters, server-side pagination (50 per page) and batched CSV export (up to 5,000 matching events) for `audit_logs.view` holders.
 - **Brand design system:** Deep Purple `#4B238A`, Royal Purple `#673AB7`, Light Lavender `#F1ECF8`, Gold `#D4AF37`, Charcoal `#25232B`, Soft Grey `#F5F5F7` and white, wired through tokens in `app/globals.css`.
 - **No fabricated data:** the hosted database contains only seeded configuration (roles, permissions, categories, service types) and the bootstrap administrator. Test/browser artifacts are cleaned after verification.
 
@@ -163,7 +163,7 @@ npm run admin:bootstrap -- --name "Full Name" --email "admin@example.com" --pass
 
 - Password must be 8–72 characters with uppercase, lowercase and a number.
 - The script is safe to re-run: it reuses an existing auth user/profile and only ensures the `Super Administrator` role assignment.
-- Share the temporary password securely and ask the administrator to change it via **Forgot password** (or rotate it from Supabase Auth).
+- Share the temporary password securely and ask the administrator to change it via the account menu -> **Change password** (or via **Forgot password** / Supabase Auth).
 
 ### 5. Run locally
 
@@ -203,7 +203,7 @@ In the Supabase dashboard:
 
 ### Tests
 
-**Unit tests:** `npm test` runs 97 tests across 11 files covering permissions, navigation, auth/user validation, people/administration, attendance, ministry (evangelism/baptism), Foundation School, operations/reporting, AI assistant and settings helpers/schemas.
+**Unit tests:** `npm test` runs 107 tests across 12 files covering permissions, navigation, auth/user validation (including signed-in password changes), people/administration, attendance, ministry (evangelism/baptism), Foundation School, operations/reporting, AI assistant, settings helpers/schemas, audit filters/CSV export and permission-matrix helpers.
 
 **Integration tests:** `npm run test:integration` reads `.env.local` and runs two files:
 
@@ -351,5 +351,6 @@ oreyo-admin-hub/
 The application code through Stage 7 is complete. The following items are intentionally deferred or remain operational launch tasks:
 
 - **Operational before live use:** UAT execution and sign-off, production Vercel deployment/domain/TLS, production Supabase project with backups/PITR, real SMTP, bootstrap password rotation, final privacy/data-retention approval. See `docs/operations/uat-and-launch-checklist.md`.
-- **Deferred features:** QR check-in for attendance; pagination/virtualisation for very large registers and background exports at scale; automated retention/purge jobs; editable permission-matrix UI; audit log filtering/export beyond the latest 100 events; native mobile/offline mode.
+- **Deferred features:** QR check-in for attendance; pagination/virtualisation for very large attendance registers and session summaries plus background report exports at scale (the people register is paginated and audit logs support filtering, pagination and batched CSV export); automated retention/purge jobs (intentionally disabled pending an approved schedule); native mobile/offline mode.
+- **Post-Stage-7 enhancements delivered:** self-service password change; person-profile ministry history (evangelism, baptism, Foundation School); audit log filtering, pagination and CSV export; editable role permission matrix; people register pagination.
 - No fabricated data is shipped; the database starts with seeded configuration and only the bootstrap administrator.

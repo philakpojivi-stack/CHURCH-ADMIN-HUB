@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
   passwordSchema,
@@ -66,6 +67,51 @@ describe("auth validation", () => {
     expect(
       forgotPasswordSchema.safeParse({ email: "leader@example.com" }).success,
     ).toBe(true);
+  });
+
+  it("validates signed-in password changes", () => {
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: "Temporary1",
+        password: "NewPassword1",
+        confirmPassword: "NewPassword1",
+      }).success,
+    ).toBe(true);
+
+    const mismatch = changePasswordSchema.safeParse({
+      currentPassword: "Temporary1",
+      password: "NewPassword1",
+      confirmPassword: "Different1",
+    });
+    expect(mismatch.success).toBe(false);
+    if (!mismatch.success) {
+      expect(mismatch.error.issues[0]?.path).toEqual(["confirmPassword"]);
+    }
+
+    const unchanged = changePasswordSchema.safeParse({
+      currentPassword: "SamePassword1",
+      password: "SamePassword1",
+      confirmPassword: "SamePassword1",
+    });
+    expect(unchanged.success).toBe(false);
+    if (!unchanged.success) {
+      expect(unchanged.error.issues[0]?.path).toEqual(["password"]);
+    }
+
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: "",
+        password: "NewPassword1",
+        confirmPassword: "NewPassword1",
+      }).success,
+    ).toBe(false);
+    expect(
+      changePasswordSchema.safeParse({
+        currentPassword: "Temporary1",
+        password: "weak",
+        confirmPassword: "weak",
+      }).success,
+    ).toBe(false);
   });
 });
 

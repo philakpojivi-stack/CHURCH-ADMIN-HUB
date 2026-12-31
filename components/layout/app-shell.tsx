@@ -7,11 +7,13 @@ import {
   Bell,
   ChevronDown,
   ChevronRight,
+  KeyRound,
   LogOut,
   Menu,
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/brand/logo";
+import { ChangePasswordDialog } from "@/components/layout/change-password-dialog";
 import { NAV_ICONS } from "@/components/layout/nav-icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -130,6 +132,7 @@ function SidebarContent({
 function UserMenu({ user }: { user: ShellUser }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
 
   function handleSignOut() {
     startTransition(async () => {
@@ -140,56 +143,69 @@ function UserMenu({ user }: { user: ShellUser }) {
   }
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          className="h-10 gap-2 px-2 text-left"
-          aria-label="Account menu"
-        >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-purple text-[11px] font-semibold text-white">
-            {getInitials(user.fullName)}
-          </span>
-          <span className="hidden min-w-0 flex-col sm:flex">
-            <span className="max-w-[10rem] truncate text-xs font-semibold text-foreground">
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            className="h-10 gap-2 px-2 text-left"
+            aria-label="Account menu"
+          >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-purple text-[11px] font-semibold text-white">
+              {getInitials(user.fullName)}
+            </span>
+            <span className="hidden min-w-0 flex-col sm:flex">
+              <span className="max-w-[10rem] truncate text-xs font-semibold text-foreground">
+                {user.fullName}
+              </span>
+              <span className="max-w-[10rem] truncate text-[11px] text-muted-foreground">
+                {user.roles[0] ?? "Administrator"}
+              </span>
+            </span>
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="space-y-0.5 font-normal">
+            <span className="block truncate text-sm font-semibold text-foreground">
               {user.fullName}
             </span>
-            <span className="max-w-[10rem] truncate text-[11px] text-muted-foreground">
-              {user.roles[0] ?? "Administrator"}
+            <span className="block truncate text-xs text-muted-foreground">
+              {user.email}
             </span>
-          </span>
-          <ChevronDown className="size-3.5 text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="space-y-0.5 font-normal">
-          <span className="block truncate text-sm font-semibold text-foreground">
-            {user.fullName}
-          </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {user.email}
-          </span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <div className="px-2 py-1.5 text-xs text-muted-foreground">
-          <span className="block font-medium uppercase tracking-wide text-[10px] text-muted-foreground/80">
-            Assigned roles
-          </span>
-          <span className="mt-0.5 block text-foreground">
-            {user.roles.length > 0 ? user.roles.join(", ") : "No role assigned"}
-          </span>
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleSignOut}
-          disabled={pending}
-          className="gap-2 text-destructive focus:text-destructive"
-        >
-          <LogOut className="size-4" />
-          {pending ? "Signing out…" : "Sign out"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <div className="px-2 py-1.5 text-xs text-muted-foreground">
+            <span className="block font-medium uppercase tracking-wide text-[10px] text-muted-foreground/80">
+              Assigned roles
+            </span>
+            <span className="mt-0.5 block text-foreground">
+              {user.roles.length > 0 ? user.roles.join(", ") : "No role assigned"}
+            </span>
+          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => setPasswordDialogOpen(true)}
+            className="gap-2"
+          >
+            <KeyRound className="size-4" />
+            Change password
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={handleSignOut}
+            disabled={pending}
+            className="gap-2 text-destructive focus:text-destructive"
+          >
+            <LogOut className="size-4" />
+            {pending ? "Signing out…" : "Sign out"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ChangePasswordDialog
+        open={passwordDialogOpen}
+        onOpenChange={setPasswordDialogOpen}
+      />
+    </>
   );
 }
 

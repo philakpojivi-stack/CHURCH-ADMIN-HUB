@@ -16,3 +16,18 @@ export type RoleOption = {
   name: string;
   description: string | null;
 };
+
+export type PermissionOption = {
+  id: string;
+  key: string;
+  module: string;
+  description: string | null;
+};
+
+export type RolePermissionMatrix = {
+  id: string;
+  name: string;
+  description: string | null;
+  isSystemRole: boolean;
+  permissionIds: string[];
+};

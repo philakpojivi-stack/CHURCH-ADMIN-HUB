@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { BookmarkPlus, Download, FileSpreadsheet, Printer } from "lucide-react";
+import { BookmarkPlus, FileSpreadsheet, Printer } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";

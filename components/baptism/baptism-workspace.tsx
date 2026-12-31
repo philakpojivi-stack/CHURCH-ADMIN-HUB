@@ -6,7 +6,6 @@ import { useMemo, useState, useTransition } from "react";
 import {
   Calendar,
   CheckCircle2,
-  Droplets,
   Pencil,
   Plus,
   Search,
@@ -1053,8 +1052,7 @@ function RegistrationDialog({
   const [pending, startTransition] = useTransition();
   const [candidateId, setCandidateId] = useState("");
   const [baptismSessionId, setBaptismSessionId] = useState("");
-  const [registrationStatus, setRegistrationStatus] =
-    useState<BaptismRegistrationStatus>("registered");
+  const [registrationStatus] = useState<BaptismRegistrationStatus>("registered");
   const [notes, setNotes] = useState("");
 
   function handleSubmit(e: React.FormEvent) {
@@ -1165,8 +1163,7 @@ function CompletionDialog({
   const [candidateId, setCandidateId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [baptismDate, setBaptismDate] = useState(todayIso);
-  const [completionStatus, setCompletionStatus] =
-    useState<BaptismCompletionStatus>("completed");
+  const [completionStatus] = useState<BaptismCompletionStatus>("completed");
   const [notes, setNotes] = useState("");
 
   function handleSubmit(e: React.FormEvent) {

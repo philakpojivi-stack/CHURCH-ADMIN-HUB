@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Search, Users } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { CreatePersonDialog } from "@/components/people/create-person-dialog";
@@ -51,6 +51,10 @@ export function PeopleView({
   totals,
   tab,
   query,
+  page,
+  pageSize,
+  total,
+  totalPages,
   canCreate,
   canManageCategories,
 }: {
@@ -59,6 +63,10 @@ export function PeopleView({
   totals: PeopleTotals;
   tab: string;
   query: string;
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
   canCreate: boolean;
   canManageCategories: boolean;
 }) {
@@ -80,10 +88,11 @@ export function PeopleView({
   ];
   const activeTab = tabs.find((entry) => entry.key === tab) ?? tabs[0];
 
-  function buildHref(nextTab: string, nextQuery: string) {
+  function buildHref(nextTab: string, nextQuery: string, nextPage = 1) {
     const params = new URLSearchParams();
     if (nextTab !== "all") params.set("tab", nextTab);
     if (nextQuery.trim()) params.set("q", nextQuery.trim());
+    if (nextPage > 1) params.set("page", String(nextPage));
     const qs = params.toString();
     return qs ? `/people?${qs}` : "/people";
   }
@@ -339,19 +348,63 @@ export function PeopleView({
         </CardContent>
       </Card>
 
-      <p className="text-xs text-muted-foreground">
-        Showing <span className="font-medium text-foreground">{people.length}</span>{" "}
-        {people.length === 1 ? "record" : "records"}
-        {query ? (
-          <>
-            {" "}
-            matching “<span className="font-medium text-foreground">{query}</span>”
-          </>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-muted-foreground">
+          {total === 0 ? (
+            "No matching records."
+          ) : (
+            <>
+              Showing{" "}
+              <span className="font-medium text-foreground">
+                {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)}
+              </span>{" "}
+              of <span className="font-medium text-foreground">{total}</span>{" "}
+              {total === 1 ? "record" : "records"}
+              {query ? (
+                <>
+                  {" "}
+                  matching “
+                  <span className="font-medium text-foreground">{query}</span>”
+                </>
+              ) : null}
+              {totalPages > 1 ? ` · Page ${page} of ${totalPages}` : ""}.
+            </>
+          )}{" "}
+          A person&apos;s membership status changes only through an explicit
+          membership record — never automatically from attendance, forms or
+          programmes.
+        </p>
+        {totalPages > 1 ? (
+          <div className="flex shrink-0 items-center gap-2">
+            {page <= 1 ? (
+              <Button size="sm" variant="outline" disabled>
+                <ChevronLeft className="size-3.5" />
+                Previous
+              </Button>
+            ) : (
+              <Button asChild size="sm" variant="outline">
+                <Link href={buildHref(tab, query, page - 1)}>
+                  <ChevronLeft className="size-3.5" />
+                  Previous
+                </Link>
+              </Button>
+            )}
+            {page >= totalPages ? (
+              <Button size="sm" variant="outline" disabled>
+                Next
+                <ChevronRight className="size-3.5" />
+              </Button>
+            ) : (
+              <Button asChild size="sm" variant="outline">
+                <Link href={buildHref(tab, query, page + 1)}>
+                  Next
+                  <ChevronRight className="size-3.5" />
+                </Link>
+              </Button>
+            )}
+          </div>
         ) : null}
-        . A person&apos;s membership status changes only through an explicit
-        membership record — never automatically from attendance, forms or
-        programmes.
-      </p>
+      </div>
     </div>
   );
 }

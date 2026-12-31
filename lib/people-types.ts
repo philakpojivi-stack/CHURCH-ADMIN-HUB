@@ -1,3 +1,24 @@
+import type {
+  BaptismAdministrativeStatus,
+  BaptismCompletionStatus,
+  BaptismConfirmationStatus,
+  BaptismReadinessStatus,
+  BaptismRegistrationStatus,
+  BaptismVerificationStatus,
+} from "@/lib/baptism-types";
+import type {
+  EvangelismContactMethod,
+  EvangelismContactStatus,
+  EvangelismInterestLevel,
+  FollowUpAssignmentStatus,
+  FollowUpMethod,
+} from "@/lib/evangelism-types";
+import type {
+  FsCompletionState,
+  FsGraduationStatus,
+  FsStudentStatus,
+  FsVerificationStatus,
+} from "@/lib/foundation-school-types";
 import type { MembershipStatus } from "@/lib/validation/people";
 
 export type { MembershipStatus };
@@ -114,4 +135,89 @@ export type DuplicateCandidate = {
   recordStatus: string;
   matchReasons: string[];
   matchScore: number;
+};
+
+export type PersonEvangelismContact = {
+  id: string;
+  contactDate: string;
+  contactMethod: EvangelismContactMethod;
+  interestLevel: EvangelismInterestLevel;
+  status: EvangelismContactStatus;
+  response: string | null;
+  nextFollowUpDate: string | null;
+  notes: string | null;
+  activityName: string | null;
+  assignedFollowUpUserName: string | null;
+};
+
+export type PersonFollowUpAssignment = {
+  id: string;
+  assignmentDate: string;
+  dueDate: string | null;
+  completionDate: string | null;
+  status: FollowUpAssignmentStatus;
+  notes: string | null;
+  assignedToName: string | null;
+};
+
+export type PersonFollowUpRecord = {
+  id: string;
+  followUpDate: string;
+  followUpMethod: FollowUpMethod;
+  outcome: string;
+  nextAction: string | null;
+  nextActionDate: string | null;
+  assignedToName: string | null;
+};
+
+export type PersonBaptismCandidate = {
+  id: string;
+  applicationDate: string;
+  readinessStatus: BaptismReadinessStatus;
+  administrativeStatus: BaptismAdministrativeStatus;
+  notes: string | null;
+};
+
+export type PersonBaptismRegistration = {
+  id: string;
+  sessionTitle: string;
+  baptismDate: string;
+  registrationStatus: BaptismRegistrationStatus;
+  confirmationStatus: BaptismConfirmationStatus;
+  notes: string | null;
+};
+
+export type PersonBaptismRecord = {
+  id: string;
+  baptismDate: string;
+  sessionTitle: string | null;
+  completionStatus: BaptismCompletionStatus;
+  verificationStatus: BaptismVerificationStatus;
+  notes: string | null;
+};
+
+export type PersonFoundationEnrolment = {
+  id: string;
+  enrolmentNumber: string;
+  enrolmentDate: string;
+  className: string;
+  classLevel: string;
+  studentStatus: FsStudentStatus;
+  completionState: FsCompletionState;
+  completionRecordState: FsCompletionState | null;
+  completionVerificationStatus: FsVerificationStatus | null;
+  completionDate: string | null;
+  graduationStatus: FsGraduationStatus | null;
+  graduationDate: string | null;
+  certificateReference: string | null;
+};
+
+export type PersonMinistryHistory = {
+  evangelismContacts: PersonEvangelismContact[];
+  followUpAssignments: PersonFollowUpAssignment[];
+  followUpRecords: PersonFollowUpRecord[];
+  baptismCandidate: PersonBaptismCandidate | null;
+  baptismRegistrations: PersonBaptismRegistration[];
+  baptismRecords: PersonBaptismRecord[];
+  foundationEnrolments: PersonFoundationEnrolment[];
 };

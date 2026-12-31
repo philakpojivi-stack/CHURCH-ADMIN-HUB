@@ -36,17 +36,22 @@ Record Pass/Fail and evidence (date, tester, notes) for each scenario. Expected 
 - [ ] Unauthenticated visit to any dashboard route redirects to `/login?next=...`; after sign-in the user lands on the requested route (or `/dashboard`).
 - [ ] No public sign-up route exists; direct navigation to a registration path returns 404.
 - [ ] Forgot-password returns the same generic message for known and unknown emails; reset link opens `/reset-password` and sets a new compliant password.
+- [ ] Signed-in administrator can open the account menu -> **Change password**, confirm the current password and set a new compliant password; an incorrect current password is rejected, mismatched/weak/unchanged passwords are rejected inline, and the new password works at next sign-in.
 - [ ] Weak passwords are rejected (minimum 8 characters with upper, lower and a number).
 - [ ] Super Administrator can create an account via `/users`, assign one or more roles, and the new user can sign in.
 - [ ] Administrators cannot change their own roles or suspend themselves.
 - [ ] Suspending an account blocks data access immediately (session signed out or redirected; direct API queries with a pre-existing token return no app data).
 - [ ] Reactivating a suspended account restores access.
 - [ ] Every sign-in/sign-out and user/role/access change appears in `/audit-logs`; no UI control allows editing or deleting audit rows.
+- [ ] `/audit-logs` filters by module, action, actor name/email and date range (Lagos days), pages beyond the first 50 events, and Export CSV downloads the matching events (capped at 5,000) for holders of `audit_logs.view`.
+- [ ] A user without `audit_logs.view` cannot open `/audit-logs` or call the export action.
 
 ### 2.2 People & Membership
 
 - [ ] Creating a person with a similar name, phone (last 10 digits) or email shows duplicate candidates; creation requires explicit **Create anyway** confirmation.
 - [ ] Person profile shows categories, membership history and consent history.
+- [ ] Person profile ministry history shows linked evangelism contacts, follow-up assignments/outcomes, baptism candidate/session/record data and Foundation School enrolments; each section is hidden when the viewer lacks that module's `.view` permission.
+- [ ] People register search, category tabs and pagination (25 per page) work together and show accurate totals; out-of-range page numbers clamp to the last page.
 - [ ] Membership status update with confirmed status requires confirmation date and confirming authority, appends history and automatically maintains the **Confirmed member** category.
 - [ ] Standard categories are present; custom categories can be added, renamed and deleted when unused.
 - [ ] Confirmed member category cannot be manually assigned/removed; platform `system_key` values cannot be changed.
@@ -121,7 +126,9 @@ Record Pass/Fail and evidence (date, tester, notes) for each scenario. Expected 
 - [ ] Service Types tab lists 5 seeded types and any custom types. Seeded types show **Seeded**, system key is read-only, and no Delete button is shown. Renaming/editing/deactivating a seeded type works; deactivation removes it from new-session choices.
 - [ ] Custom service type can be created, edited, deactivated and deleted while unused. Attempting to delete one referenced by a session is blocked with guidance to deactivate.
 - [ ] Direct API attempt to set/change a `system_key`, insert a seeded-style key, or delete a seeded type is rejected/no-ops as designed.
-- [ ] Retention & Access tab displays retention policy and links to `/users`, `/audit-logs` and `/people`.
+- [ ] Retention & Access tab displays retention policy, links to `/users`, `/audit-logs` and `/people`, and the roles & permission matrix.
+- [ ] A user without `system.configure` sees the permission matrix read-only (checkboxes and save controls disabled/hidden); one with `system.configure` can edit a non-Super-Administrator role, save, and see the change in the count and audit log (`module = access`, `record_type = role_permissions`).
+- [ ] The Super Administrator role stays locked at all 47 permissions; removing `system.configure` from the editor's own last role that holds it is rejected.
 - [ ] Every settings change appears in Audit Logs (module `settings`) and service type changes are audited.
 - [ ] Dashboard lists all workspaces as **Live** (including Settings) and no placeholder banner remains.
 
@@ -176,10 +183,8 @@ For at least one account per seeded role, verify sidebar items and direct URL ac
 ## 4. Known deferred scope (not launch blockers unless the church requires them)
 
 - QR check-in for attendance.
-- Pagination/virtualisation for very large registers and large list datasets; report exports are generated client-side/streamed as implemented and may need background jobs at scale.
-- Automated data-retention/purge jobs.
-- Editable permission matrix UI (roles/permissions remain migration-managed defaults).
-- Audit log filtering/export beyond the latest 100 events view.
+- Pagination/virtualisation for very large attendance registers and session summaries, and background report exports at scale (the people register is paginated; audit logs support filters, pagination and batched CSV export).
+- Automated data-retention/purge jobs (intentionally disabled pending an approved retention schedule).
 - Native mobile app / offline mode.
 - Production deployment itself, real SMTP procurement, UAT sign-off and legal/privacy approval (operational tasks).
 

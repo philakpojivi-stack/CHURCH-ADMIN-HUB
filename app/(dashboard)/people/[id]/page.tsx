@@ -15,10 +15,21 @@ import type {
   ConsentRecord,
   MembershipRecord,
   MembershipStatus,
+  PersonBaptismCandidate,
+  PersonBaptismRecord,
+  PersonBaptismRegistration,
   PersonCategory,
   PersonCategoryAssignment,
   PersonDetail,
+  PersonEvangelismContact,
+  PersonFollowUpAssignment,
+  PersonFollowUpRecord,
+  PersonFoundationEnrolment,
+  PersonMinistryHistory,
 } from "@/lib/people-types";
+import type { BaptismAdministrativeStatus, BaptismReadinessStatus, BaptismRegistrationStatus, BaptismConfirmationStatus, BaptismCompletionStatus, BaptismVerificationStatus } from "@/lib/baptism-types";
+import type { EvangelismContactMethod, EvangelismContactStatus, EvangelismInterestLevel, FollowUpAssignmentStatus, FollowUpMethod } from "@/lib/evangelism-types";
+import type { FsCompletionState, FsGraduationStatus, FsStudentStatus, FsVerificationStatus } from "@/lib/foundation-school-types";
 import { createClient } from "@/lib/supabase/server";
 import { todayDateOnly } from "@/lib/validation/common";
 
@@ -105,9 +116,133 @@ type RawAttendanceHistory = {
     | null;
 };
 
+type RawUserName = { full_name: string } | { full_name: string }[] | null;
+
+type RawEvangelismContact = {
+  id: string;
+  contact_date: string;
+  contact_method: string;
+  interest_level: string;
+  status: string;
+  response: string | null;
+  next_follow_up_date: string | null;
+  notes: string | null;
+  evangelism_activities:
+    | { activity_name: string }
+    | { activity_name: string }[]
+    | null;
+  users: RawUserName;
+};
+
+type RawFollowUpAssignment = {
+  id: string;
+  assignment_date: string;
+  due_date: string | null;
+  completion_date: string | null;
+  status: string;
+  notes: string | null;
+  users: RawUserName;
+};
+
+type RawFollowUpRecord = {
+  id: string;
+  follow_up_date: string;
+  follow_up_method: string;
+  outcome: string;
+  next_action: string | null;
+  next_action_date: string | null;
+  users: RawUserName;
+};
+
+type RawBaptismCandidate = {
+  id: string;
+  application_date: string;
+  readiness_status: string;
+  administrative_status: string;
+  notes: string | null;
+  baptism_registrations:
+    | {
+        id: string;
+        registration_status: string;
+        confirmation_status: string;
+        notes: string | null;
+        created_at: string;
+        baptism_sessions:
+          | { session_title: string; baptism_date: string }
+          | { session_title: string; baptism_date: string }[]
+          | null;
+      }[]
+    | null;
+  baptism_records:
+    | {
+        id: string;
+        baptism_date: string;
+        completion_status: string;
+        verification_status: string;
+        notes: string | null;
+        baptism_sessions:
+          | { session_title: string }
+          | { session_title: string }[]
+          | null;
+      }
+    | {
+        id: string;
+        baptism_date: string;
+        completion_status: string;
+        verification_status: string;
+        notes: string | null;
+        baptism_sessions:
+          | { session_title: string }
+          | { session_title: string }[]
+          | null;
+      }[]
+    | null;
+};
+
+type RawFoundationStudent = {
+  id: string;
+  enrolment_number: string;
+  enrolment_date: string;
+  student_status: string;
+  completion_status: string;
+  foundation_school_classes:
+    | { class_name: string; class_level: string }
+    | { class_name: string; class_level: string }[]
+    | null;
+  foundation_school_completions:
+    | {
+        completion_date: string;
+        completion_status: string;
+        verification_status: string;
+      }
+    | {
+        completion_date: string;
+        completion_status: string;
+        verification_status: string;
+      }[]
+    | null;
+  foundation_school_graduates:
+    | {
+        graduation_date: string;
+        graduation_status: string;
+        certificate_reference: string | null;
+      }
+    | {
+        graduation_date: string;
+        graduation_status: string;
+        certificate_reference: string | null;
+      }[]
+    | null;
+};
+
 function single<T>(value: T | T[] | null | undefined): T | null {
   if (value == null) return null;
   return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+function many<T>(value: T | T[] | null | undefined): T[] {
+  if (value == null) return [];
+  return Array.isArray(value) ? value : [value];
 }
 
 export default async function PersonProfilePage({
@@ -123,8 +258,23 @@ export default async function PersonProfilePage({
 
   const supabase = await createClient();
   const canViewAttendance = hasPermission(currentUser, "attendance.view");
+  const canViewEvangelism = hasPermission(currentUser, "evangelism.view");
+  const canViewBaptism = hasPermission(currentUser, "baptism.view");
+  const canViewFoundationSchool = hasPermission(
+    currentUser,
+    "foundation_school.view",
+  );
 
-  const [personResult, categoriesResult, attendanceResult] = await Promise.all([
+  const [
+    personResult,
+    categoriesResult,
+    attendanceResult,
+    evangelismContactsResult,
+    followUpAssignmentsResult,
+    followUpRecordsResult,
+    baptismResult,
+    foundationResult,
+  ] = await Promise.all([
     supabase
       .from("persons")
       .select(
@@ -171,6 +321,72 @@ export default async function PersonProfilePage({
           .order("created_at", { ascending: false })
           .limit(200)
       : Promise.resolve({ data: [], error: null }),
+    canViewEvangelism
+      ? supabase
+          .from("evangelism_contacts")
+          .select(
+            `id, contact_date, contact_method, interest_level, status, response,
+             next_follow_up_date, notes,
+             evangelism_activities ( activity_name ),
+             users!evangelism_contacts_assigned_follow_up_user_fkey ( full_name )`,
+          )
+          .eq("person_id", id)
+          .order("contact_date", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
+    canViewEvangelism
+      ? supabase
+          .from("follow_up_assignments")
+          .select(
+            `id, assignment_date, due_date, completion_date, status, notes,
+             users!follow_up_assignments_assigned_to_fkey ( full_name )`,
+          )
+          .eq("person_id", id)
+          .order("assignment_date", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
+    canViewEvangelism
+      ? supabase
+          .from("follow_up_records")
+          .select(
+            `id, follow_up_date, follow_up_method, outcome, next_action,
+             next_action_date,
+             users!follow_up_records_assigned_to_fkey ( full_name )`,
+          )
+          .eq("person_id", id)
+          .order("follow_up_date", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
+    canViewBaptism
+      ? supabase
+          .from("baptism_candidates")
+          .select(
+            `id, application_date, readiness_status, administrative_status, notes,
+             baptism_registrations (
+               id, registration_status, confirmation_status, notes, created_at,
+               baptism_sessions ( session_title, baptism_date )
+             ),
+             baptism_records (
+               id, baptism_date, completion_status, verification_status, notes,
+               baptism_sessions ( session_title )
+             )`,
+          )
+          .eq("person_id", id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    canViewFoundationSchool
+      ? supabase
+          .from("foundation_school_students")
+          .select(
+            `id, enrolment_number, enrolment_date, student_status, completion_status,
+             foundation_school_classes ( class_name, class_level ),
+             foundation_school_completions ( completion_date, completion_status, verification_status ),
+             foundation_school_graduates ( graduation_date, graduation_status, certificate_reference )`,
+          )
+          .eq("person_id", id)
+          .order("enrolment_date", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   if (personResult.error) {
@@ -190,6 +406,36 @@ export default async function PersonProfilePage({
     console.error(
       "Failed to load attendance history:",
       attendanceResult.error.message,
+    );
+  }
+  if (evangelismContactsResult.error) {
+    console.error(
+      "Failed to load evangelism contacts:",
+      evangelismContactsResult.error.message,
+    );
+  }
+  if (followUpAssignmentsResult.error) {
+    console.error(
+      "Failed to load follow-up assignments:",
+      followUpAssignmentsResult.error.message,
+    );
+  }
+  if (followUpRecordsResult.error) {
+    console.error(
+      "Failed to load follow-up outcomes:",
+      followUpRecordsResult.error.message,
+    );
+  }
+  if (baptismResult.error) {
+    console.error(
+      "Failed to load baptism history:",
+      baptismResult.error.message,
+    );
+  }
+  if (foundationResult.error) {
+    console.error(
+      "Failed to load Foundation School history:",
+      foundationResult.error.message,
     );
   }
 
@@ -293,6 +539,128 @@ export default async function PersonProfilePage({
       return new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime();
     });
 
+  const evangelismContacts: PersonEvangelismContact[] = (
+    (evangelismContactsResult.data ?? []) as unknown as RawEvangelismContact[]
+  ).map((row) => ({
+    id: row.id,
+    contactDate: row.contact_date,
+    contactMethod: row.contact_method as EvangelismContactMethod,
+    interestLevel: row.interest_level as EvangelismInterestLevel,
+    status: row.status as EvangelismContactStatus,
+    response: row.response,
+    nextFollowUpDate: row.next_follow_up_date,
+    notes: row.notes,
+    activityName: single(row.evangelism_activities)?.activity_name ?? null,
+    assignedFollowUpUserName: single(row.users)?.full_name ?? null,
+  }));
+
+  const followUpAssignments: PersonFollowUpAssignment[] = (
+    (followUpAssignmentsResult.data ?? []) as unknown as RawFollowUpAssignment[]
+  ).map((row) => ({
+    id: row.id,
+    assignmentDate: row.assignment_date,
+    dueDate: row.due_date,
+    completionDate: row.completion_date,
+    status: row.status as FollowUpAssignmentStatus,
+    notes: row.notes,
+    assignedToName: single(row.users)?.full_name ?? null,
+  }));
+
+  const followUpRecords: PersonFollowUpRecord[] = (
+    (followUpRecordsResult.data ?? []) as unknown as RawFollowUpRecord[]
+  ).map((row) => ({
+    id: row.id,
+    followUpDate: row.follow_up_date,
+    followUpMethod: row.follow_up_method as FollowUpMethod,
+    outcome: row.outcome,
+    nextAction: row.next_action,
+    nextActionDate: row.next_action_date,
+    assignedToName: single(row.users)?.full_name ?? null,
+  }));
+
+  const rawBaptism = baptismResult.data as unknown as RawBaptismCandidate | null;
+  const baptismCandidate: PersonBaptismCandidate | null = rawBaptism
+    ? {
+        id: rawBaptism.id,
+        applicationDate: rawBaptism.application_date,
+        readinessStatus: rawBaptism.readiness_status as BaptismReadinessStatus,
+        administrativeStatus:
+          rawBaptism.administrative_status as BaptismAdministrativeStatus,
+        notes: rawBaptism.notes,
+      }
+    : null;
+
+  const baptismRegistrations: PersonBaptismRegistration[] = many(
+    rawBaptism?.baptism_registrations,
+  )
+    .flatMap((row) => {
+      const session = single(row.baptism_sessions);
+      if (!session) return [];
+      return [
+        {
+          id: row.id,
+          sessionTitle: session.session_title,
+          baptismDate: session.baptism_date,
+          registrationStatus:
+            row.registration_status as BaptismRegistrationStatus,
+          confirmationStatus:
+            row.confirmation_status as BaptismConfirmationStatus,
+          notes: row.notes,
+        },
+      ];
+    })
+    .sort((a, b) => (a.baptismDate < b.baptismDate ? 1 : -1));
+
+  const baptismRecords: PersonBaptismRecord[] = many(
+    rawBaptism?.baptism_records,
+  )
+    .map((row) => ({
+      id: row.id,
+      baptismDate: row.baptism_date,
+      sessionTitle: single(row.baptism_sessions)?.session_title ?? null,
+      completionStatus: row.completion_status as BaptismCompletionStatus,
+      verificationStatus: row.verification_status as BaptismVerificationStatus,
+      notes: row.notes,
+    }))
+    .sort((a, b) => (a.baptismDate < b.baptismDate ? 1 : -1));
+
+  const foundationEnrolments: PersonFoundationEnrolment[] = (
+    (foundationResult.data ?? []) as unknown as RawFoundationStudent[]
+  ).map((row) => {
+    const fsClass = single(row.foundation_school_classes);
+    const completion = single(row.foundation_school_completions);
+    const graduate = single(row.foundation_school_graduates);
+    return {
+      id: row.id,
+      enrolmentNumber: row.enrolment_number,
+      enrolmentDate: row.enrolment_date,
+      className: fsClass?.class_name ?? "Foundation School class",
+      classLevel: fsClass?.class_level ?? "—",
+      studentStatus: row.student_status as FsStudentStatus,
+      completionState: row.completion_status as FsCompletionState,
+      completionRecordState:
+        (completion?.completion_status as FsCompletionState | undefined) ?? null,
+      completionVerificationStatus:
+        (completion?.verification_status as FsVerificationStatus | undefined) ??
+        null,
+      completionDate: completion?.completion_date ?? null,
+      graduationStatus:
+        (graduate?.graduation_status as FsGraduationStatus | undefined) ?? null,
+      graduationDate: graduate?.graduation_date ?? null,
+      certificateReference: graduate?.certificate_reference ?? null,
+    };
+  });
+
+  const ministryHistory: PersonMinistryHistory = {
+    evangelismContacts,
+    followUpAssignments,
+    followUpRecords,
+    baptismCandidate,
+    baptismRegistrations,
+    baptismRecords,
+    foundationEnrolments,
+  };
+
   return (
     <PersonProfileView
       person={person}
@@ -304,6 +672,10 @@ export default async function PersonProfilePage({
       canUpdateMembership={hasPermission(currentUser, "membership.update_status")}
       canViewAttendance={canViewAttendance}
       attendanceHistory={attendanceHistory}
+      canViewEvangelism={canViewEvangelism}
+      canViewBaptism={canViewBaptism}
+      canViewFoundationSchool={canViewFoundationSchool}
+      ministryHistory={ministryHistory}
     />
   );
 }

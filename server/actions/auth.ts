@@ -1,10 +1,12 @@
 "use server";
 
 import { zodToFieldErrors, type ActionResult } from "@/lib/action-result";
+import { getCurrentUser } from "@/lib/auth/session";
 import { getSiteUrl } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
+  changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
@@ -139,6 +141,61 @@ export async function resetPassword(input: unknown): Promise<ActionResult> {
       ok: false,
       message:
         "We could not update your password. The reset link may have expired — request a new one.",
+    };
+  }
+
+  return { ok: true, message: "Your password has been updated." };
+}
+
+/**
+ * Lets a signed-in, active administrator replace their own password after
+ * confirming their current one. Used by the account menu so temporary
+ * bootstrap passwords can be changed without the email recovery flow.
+ */
+export async function changePassword(input: unknown): Promise<ActionResult> {
+  const user = await getCurrentUser();
+
+  if (!user || user.accountStatus !== "active") {
+    return {
+      ok: false,
+      message: "Your session has expired. Please sign in again.",
+    };
+  }
+
+  const parsed = changePasswordSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const supabase = await createClient();
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: parsed.data.currentPassword,
+  });
+
+  if (verifyError) {
+    return {
+      ok: false,
+      message: "Your current password is incorrect.",
+      fieldErrors: { currentPassword: "Current password is incorrect." },
+    };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  });
+
+  if (updateError) {
+    console.error("Failed to change password:", updateError.message);
+    return {
+      ok: false,
+      message:
+        "We could not update your password. Make sure the new password meets the policy and try again.",
     };
   }
 
