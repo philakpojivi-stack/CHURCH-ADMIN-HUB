@@ -25,6 +25,10 @@ import {
 import { toast } from "sonner";
 
 import {
+  GoalsGrowthCard,
+  HeadcountCaptureCard,
+} from "@/components/attendance/headcount-growth";
+import {
   AddAttendeeDialog,
   BatchEntryDialog,
   ImportCsvDialog,
@@ -64,6 +68,7 @@ import {
 import type {
   AttendanceBatchRow,
   AttendanceEntryStatus,
+  AttendanceGoal,
   AttendancePersonOption,
   AttendanceRecordRow,
   AttendanceSessionSummary,
@@ -88,6 +93,7 @@ export type RegisterPermissions = {
   canExport: boolean;
   canViewPeople: boolean;
   canCreatePerson: boolean;
+  canManageGoals: boolean;
 };
 
 const WORKFLOW_META: Record<
@@ -140,6 +146,7 @@ export function RegisterView({
   records,
   batches,
   people,
+  goals,
   permissions,
   serviceTypes,
   today,
@@ -150,6 +157,7 @@ export function RegisterView({
   records: AttendanceRecordRow[];
   batches: AttendanceBatchRow[];
   people: AttendancePersonOption[];
+  goals: AttendanceGoal[];
   permissions: RegisterPermissions;
   serviceTypes: ServiceTypeRow[];
   today: string;
@@ -527,7 +535,9 @@ export function RegisterView({
               const meta = WORKFLOW_META[action];
               const Icon = meta.icon;
               const submitBlocked =
-                action === "submit" && records.length === 0;
+                action === "submit" &&
+                records.length === 0 &&
+                !selectedSession.headcountRecorded;
               return (
                 <Button
                   key={action}
@@ -547,7 +557,7 @@ export function RegisterView({
                   }
                   title={
                     submitBlocked
-                      ? "Record at least one attendance entry before submitting."
+                      ? "Record at least one attendance entry or the session headcount before submitting."
                       : undefined
                   }
                 >
@@ -565,9 +575,12 @@ export function RegisterView({
                 No register status actions are available to your role.
               </span>
             ) : null}
-            {actions.includes("submit") && records.length === 0 ? (
+            {actions.includes("submit") &&
+            records.length === 0 &&
+            !selectedSession.headcountRecorded ? (
               <span className="text-xs text-muted-foreground">
-                Record at least one entry before submitting.
+                Record at least one entry or the session headcount before
+                submitting.
               </span>
             ) : null}
           </div>
@@ -627,6 +640,22 @@ export function RegisterView({
           ) : null}
         </CardContent>
       </Card>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <HeadcountCaptureCard
+          key={`headcount-${selectedSession.id}-${selectedSession.maleCount ?? ""}-${selectedSession.femaleCount ?? ""}-${selectedSession.teensCount ?? ""}-${selectedSession.childrenCount ?? ""}-${selectedSession.firstTimersCount ?? ""}`}
+          session={selectedSession}
+          editable={editable}
+          canRecord={permissions.canRecord}
+        />
+        <GoalsGrowthCard
+          key={`growth-${selectedSession.id}`}
+          session={selectedSession}
+          sessions={sessions}
+          goals={goals}
+          canManageGoals={permissions.canManageGoals}
+        />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <Card className="shadow-sm">

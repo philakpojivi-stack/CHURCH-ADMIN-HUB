@@ -2,6 +2,8 @@ import type {
   AttendanceBreakdownRow,
   AttendanceEntryMethod,
   AttendanceEntryStatus,
+  AttendanceGoal,
+  AttendanceGoalMetric,
   AttendanceOverview,
   AttendanceSessionSummary,
   ServiceSessionStatus,
@@ -26,6 +28,27 @@ export type RawSessionSummaryRow = {
   excused_count: number | string;
   total_count: number | string;
   batch_count: number | string;
+  male_count: number | string | null;
+  female_count: number | string | null;
+  teens_count: number | string | null;
+  children_count: number | string | null;
+  first_timers_count: number | string | null;
+  headcount_total: number | string;
+  headcount_recorded: boolean;
+};
+
+export type RawAttendanceGoalRow = {
+  id: string;
+  service_type_id: string | null;
+  metric: string;
+  target_value: number | string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  service_types?:
+    | { name: string }
+    | { name: string }[]
+    | null;
 };
 
 export type RawOverviewRow = {
@@ -52,6 +75,14 @@ export function toInteger(value: number | string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+export function toNullableInteger(
+  value: number | string | null | undefined,
+): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function mapSessionSummaryRow(row: RawSessionSummaryRow): AttendanceSessionSummary {
   return {
     id: row.session_id,
@@ -72,6 +103,30 @@ export function mapSessionSummaryRow(row: RawSessionSummaryRow): AttendanceSessi
     excusedCount: toInteger(row.excused_count),
     totalCount: toInteger(row.total_count),
     batchCount: toInteger(row.batch_count),
+    maleCount: toNullableInteger(row.male_count),
+    femaleCount: toNullableInteger(row.female_count),
+    teensCount: toNullableInteger(row.teens_count),
+    childrenCount: toNullableInteger(row.children_count),
+    firstTimersCount: toNullableInteger(row.first_timers_count),
+    headcountTotal: toInteger(row.headcount_total),
+    headcountRecorded: Boolean(row.headcount_recorded),
+  };
+}
+
+export function mapAttendanceGoalRow(row: RawAttendanceGoalRow): AttendanceGoal {
+  const serviceType = Array.isArray(row.service_types)
+    ? row.service_types[0] ?? null
+    : row.service_types;
+  const metric = row.metric as AttendanceGoalMetric;
+  return {
+    id: row.id,
+    serviceTypeId: row.service_type_id,
+    serviceTypeName: serviceType?.name ?? null,
+    metric,
+    targetValue: toInteger(row.target_value),
+    notes: row.notes,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 

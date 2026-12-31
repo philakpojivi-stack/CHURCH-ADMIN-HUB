@@ -32,6 +32,32 @@ export type AttendanceSessionSummary = {
   excusedCount: number;
   totalCount: number;
   batchCount: number;
+  maleCount: number | null;
+  femaleCount: number | null;
+  teensCount: number | null;
+  childrenCount: number | null;
+  firstTimersCount: number | null;
+  headcountTotal: number;
+  headcountRecorded: boolean;
+};
+
+export type AttendanceGoalMetric =
+  | "total"
+  | "male"
+  | "female"
+  | "teens"
+  | "children"
+  | "first_timers";
+
+export type AttendanceGoal = {
+  id: string;
+  serviceTypeId: string | null;
+  serviceTypeName: string | null;
+  metric: AttendanceGoalMetric;
+  targetValue: number;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type AttendanceRecordRow = {

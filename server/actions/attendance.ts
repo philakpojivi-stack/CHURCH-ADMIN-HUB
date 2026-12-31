@@ -30,11 +30,14 @@ import { createClient } from "@/lib/supabase/server";
 import {
   addAttendanceRecordSchema,
   addVisitorAttendanceSchema,
+  attendanceGoalIdSchema,
+  attendanceHeadcountSchema,
   attendanceReportFiltersSchema,
   attendanceSessionIdSchema,
   createServiceSessionSchema,
   recordAttendanceBatchSchema,
   removeAttendanceRecordSchema,
+  saveAttendanceGoalSchema,
   sessionWorkflowSchema,
   updateAttendanceRecordSchema,
   updateServiceSessionSchema,
@@ -234,6 +237,171 @@ export async function changeSessionStatusAction(
 
   revalidateAttendance();
   return { ok: true, message: target.message };
+}
+
+// ---------------------------------------------------------------------------
+// Headcount capture and attendance goals
+// ---------------------------------------------------------------------------
+
+export async function saveAttendanceHeadcountAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser("attendance.record");
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = attendanceHeadcountSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const data = parsed.data;
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
+    .from("service_sessions")
+    .update({
+      male_count: data.maleCount,
+      female_count: data.femaleCount,
+      teens_count: data.teensCount,
+      children_count: data.childrenCount,
+      first_timers_count: data.firstTimersCount ?? null,
+    })
+    .eq("id", data.sessionId)
+    .select("id");
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not save the headcount: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+  if (!updated || updated.length === 0) {
+    return {
+      ok: false,
+      message:
+        "That service session could not be found, the register is locked, or your role cannot record attendance.",
+    };
+  }
+
+  const total =
+    data.maleCount + data.femaleCount + data.teensCount + data.childrenCount;
+  revalidateAttendance();
+  return { ok: true, message: `Headcount saved (${total} total).` };
+}
+
+export async function saveAttendanceGoalAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser("attendance.manage_goals");
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = saveAttendanceGoalSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const data = parsed.data;
+  const serviceTypeId = clean(data.serviceTypeId);
+  const notes = clean(data.notes);
+  const supabase = await createClient();
+
+  let existingQuery = supabase
+    .from("attendance_goals")
+    .select("id")
+    .eq("metric", data.metric);
+  existingQuery = serviceTypeId
+    ? existingQuery.eq("service_type_id", serviceTypeId)
+    : existingQuery.is("service_type_id", null);
+  const { data: existing, error: existingError } =
+    await existingQuery.maybeSingle();
+
+  if (existingError) {
+    return {
+      ok: false,
+      message: `Could not check the existing goal: ${friendlyDbError(existingError.message, "unknown error")}`,
+    };
+  }
+
+  if (existing) {
+    const { data: updated, error } = await supabase
+      .from("attendance_goals")
+      .update({ target_value: data.targetValue, notes })
+      .eq("id", existing.id)
+      .select("id");
+    if (error) {
+      return {
+        ok: false,
+        message: `Could not update the goal: ${friendlyDbError(error.message, "unknown error")}`,
+      };
+    }
+    if (!updated || updated.length === 0) {
+      return { ok: false, message: "That goal could not be updated." };
+    }
+    revalidateAttendance();
+    return { ok: true, message: "Attendance goal updated." };
+  }
+
+  const { error } = await supabase.from("attendance_goals").insert({
+    service_type_id: serviceTypeId,
+    metric: data.metric,
+    target_value: data.targetValue,
+    notes,
+  });
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not save the goal: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+
+  revalidateAttendance();
+  return { ok: true, message: "Attendance goal saved." };
+}
+
+export async function deleteAttendanceGoalAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser("attendance.manage_goals");
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = attendanceGoalIdSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const supabase = await createClient();
+  const { data: removed, error } = await supabase
+    .from("attendance_goals")
+    .delete()
+    .eq("id", parsed.data.goalId)
+    .select("id");
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not delete the goal: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+  if (!removed || removed.length === 0) {
+    return {
+      ok: false,
+      message: "That goal could not be found or your role cannot delete goals.",
+    };
+  }
+
+  revalidateAttendance();
+  return { ok: true, message: "Attendance goal deleted." };
 }
 
 // ---------------------------------------------------------------------------

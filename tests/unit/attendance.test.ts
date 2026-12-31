@@ -25,11 +25,17 @@ import {
   type ParsedAttendanceRow,
 } from "@/lib/attendance-csv";
 import {
+  mapAttendanceGoalRow,
   mapAttendanceRecordJoin,
   mapBreakdownRow,
   mapOverviewRow,
   mapSessionSummaryRow,
 } from "@/lib/attendance-mappers";
+import {
+  attendanceMetricLabel,
+  evaluateAttendanceGrowth,
+  metricValue,
+} from "@/lib/attendance-growth";
 import type {
   AttendancePersonOption,
   AttendanceSessionSummary,
@@ -37,9 +43,11 @@ import type {
 import {
   addAttendanceRecordSchema,
   addVisitorAttendanceSchema,
+  attendanceHeadcountSchema,
   attendanceReportFiltersSchema,
   createServiceSessionSchema,
   recordAttendanceBatchSchema,
+  saveAttendanceGoalSchema,
   sessionWorkflowSchema,
   updateAttendanceRecordSchema,
   updateServiceSessionSchema,
@@ -578,6 +586,13 @@ describe("attendance CSV builders and mappers", () => {
     excusedCount: 0,
     totalCount: 3,
     batchCount: 1,
+    maleCount: null,
+    femaleCount: null,
+    teensCount: null,
+    childrenCount: null,
+    firstTimersCount: null,
+    headcountTotal: 0,
+    headcountRecorded: false,
   };
 
   it("maps Postgres numeric strings to numbers and defaults missing overview", () => {
@@ -622,6 +637,13 @@ describe("attendance CSV builders and mappers", () => {
       excused_count: 0,
       total_count: "3",
       batch_count: "1",
+      male_count: "7",
+      female_count: 8,
+      teens_count: "5",
+      children_count: 4,
+      first_timers_count: null,
+      headcount_total: "24",
+      headcount_recorded: true,
     });
     expect(mapped).toMatchObject({
       id: UUID_A,
@@ -630,7 +652,50 @@ describe("attendance CSV builders and mappers", () => {
       absentCount: 1,
       totalCount: 3,
       batchCount: 1,
+      maleCount: 7,
+      femaleCount: 8,
+      teensCount: 5,
+      childrenCount: 4,
+      firstTimersCount: null,
+      headcountTotal: 24,
+      headcountRecorded: true,
     });
+  });
+
+  it("maps attendance goals with optional service type names", () => {
+    expect(
+      mapAttendanceGoalRow({
+        id: UUID_C,
+        service_type_id: UUID_B,
+        metric: "total",
+        target_value: "30",
+        notes: "Quarter target",
+        created_at: "2026-12-20T00:00:00.000Z",
+        updated_at: "2026-12-21T00:00:00.000Z",
+        service_types: { name: "Sunday Service" },
+      }),
+    ).toEqual({
+      id: UUID_C,
+      serviceTypeId: UUID_B,
+      serviceTypeName: "Sunday Service",
+      metric: "total",
+      targetValue: 30,
+      notes: "Quarter target",
+      createdAt: "2026-12-20T00:00:00.000Z",
+      updatedAt: "2026-12-21T00:00:00.000Z",
+    });
+    expect(
+      mapAttendanceGoalRow({
+        id: UUID_D,
+        service_type_id: null,
+        metric: "first_timers",
+        target_value: "5",
+        notes: null,
+        created_at: "2026-12-20T00:00:00.000Z",
+        updated_at: "2026-12-20T00:00:00.000Z",
+        service_types: null,
+      }).serviceTypeName,
+    ).toBeNull();
   });
 
   it("maps breakdown rows", () => {
@@ -765,5 +830,329 @@ describe("attendance CSV builders and mappers", () => {
     expect(buildReportFileName(null, null)).toBe(
       "attendance-report-all-dates.csv",
     );
+  });
+});
+
+describe("attendance headcount and goals", () => {
+  const TYPE_WEDNESDAY = "55555555-5555-4555-8555-555555555555";
+  const TYPE_SUNDAY = "66666666-6666-4666-8666-666666666666";
+
+  function makeSession(
+    overrides: Partial<AttendanceSessionSummary> & {
+      id: string;
+      serviceDate: string;
+    },
+  ): AttendanceSessionSummary {
+    return {
+      serviceTitle: "Wednesday Service",
+      serviceTypeId: TYPE_WEDNESDAY,
+      serviceTypeName: "Wednesday Service",
+      serviceTypeKey: "wednesday_service",
+      startTime: null,
+      endTime: null,
+      venue: null,
+      notes: null,
+      status: "complete",
+      verifiedAt: null,
+      createdAt: "2026-12-01T08:00:00.000Z",
+      presentCount: 0,
+      absentCount: 0,
+      excusedCount: 0,
+      totalCount: 0,
+      batchCount: 0,
+      maleCount: 7,
+      femaleCount: 8,
+      teensCount: 5,
+      childrenCount: 4,
+      firstTimersCount: null,
+      headcountTotal: 24,
+      headcountRecorded: true,
+      ...overrides,
+    };
+  }
+
+  const earlier = makeSession({
+    id: UUID_C,
+    serviceDate: "2026-12-02",
+    maleCount: 5,
+    femaleCount: 6,
+    teensCount: 4,
+    childrenCount: 2,
+    firstTimersCount: 1,
+    headcountTotal: 17,
+  });
+  const previous = makeSession({
+    id: UUID_B,
+    serviceDate: "2026-12-09",
+    maleCount: 6,
+    femaleCount: 7,
+    teensCount: 4,
+    childrenCount: 3,
+    firstTimersCount: 2,
+    headcountTotal: 20,
+  });
+  const current = makeSession({
+    id: UUID_A,
+    serviceDate: "2026-12-16",
+    status: "draft",
+    maleCount: 7,
+    femaleCount: 8,
+    teensCount: 5,
+    childrenCount: 4,
+    firstTimersCount: null,
+    headcountTotal: 24,
+  });
+
+  it("evaluates growth against previous comparable sessions", () => {
+    const goals = [
+      {
+        id: "goal-global",
+        serviceTypeId: null,
+        serviceTypeName: null,
+        metric: "total" as const,
+        targetValue: 30,
+        notes: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "goal-specific",
+        serviceTypeId: TYPE_WEDNESDAY,
+        serviceTypeName: "Wednesday Service",
+        metric: "total" as const,
+        targetValue: 25,
+        notes: "Wednesday target",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "goal-male",
+        serviceTypeId: null,
+        serviceTypeName: null,
+        metric: "male" as const,
+        targetValue: 8,
+        notes: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+    const evaluation = evaluateAttendanceGrowth(
+      [current, previous, earlier],
+      current,
+      goals,
+    );
+    expect(evaluation.recorded).toBe(true);
+    expect(evaluation.baselineScope).toBe("service_type");
+    expect(evaluation.historyCount).toBe(2);
+    expect(evaluation.headline).toBe(
+      "Total attendance is up 20% vs the previous recorded service (20 → 24).",
+    );
+
+    const total = evaluation.metrics.find((entry) => entry.metric === "total")!;
+    expect(total).toMatchObject({
+      currentValue: 24,
+      previousValue: 20,
+      previousDate: "2026-12-09",
+      delta: 4,
+      growthPercent: 20,
+      trend: "up",
+      averagePrevious: 18.5,
+      bestValue: 24,
+      sessionsCompared: 2,
+      momentumPerSession: 3.5,
+      projectedNext: 28,
+    });
+    // Service-type goal overrides the all-services goal for the same metric.
+    expect(total.goal).toMatchObject({
+      goalId: "goal-specific",
+      targetValue: 25,
+      scope: "service_type",
+      progressPercent: 96,
+      remaining: 1,
+      status: "on_track",
+    });
+
+    const male = evaluation.metrics.find((entry) => entry.metric === "male")!;
+    expect(male.goal).toMatchObject({
+      goalId: "goal-male",
+      scope: "all_services",
+      progressPercent: 87.5,
+      remaining: 1,
+      status: "on_track",
+    });
+
+    // First timers are unrecorded for the current session.
+    const firstTimers = evaluation.metrics.find(
+      (entry) => entry.metric === "first_timers",
+    )!;
+    expect(firstTimers.currentValue).toBeNull();
+    expect(firstTimers.trend).toBe("unrecorded");
+    expect(firstTimers.goal).toBeNull();
+
+    expect(evaluation.insights).toContain(
+      "Momentum of +3.5 per session across 3 comparable sessions projects about 28 next session.",
+    );
+    expect(evaluation.insights).toContain(
+      "1 more person needed to reach the 25 total goal (96% achieved). Current momentum is on pace to reach it next session.",
+    );
+    expect(evaluation.insights).toContain(
+      "Segment goals: 0 achieved, 1 on track, 0 behind.",
+    );
+    expect(evaluation.insights).toContain(
+      "Fastest-growing segment: Children (3 → 4, +33.3%).",
+    );
+  });
+
+  it("falls back to all services when the service type has no history", () => {
+    const sunday = makeSession({
+      id: UUID_D,
+      serviceDate: "2026-12-20",
+      serviceTitle: "Sunday Service",
+      serviceTypeId: TYPE_SUNDAY,
+      serviceTypeName: "Sunday Service",
+      serviceTypeKey: "sunday_service",
+      maleCount: 10,
+      femaleCount: 9,
+      teensCount: 3,
+      childrenCount: 2,
+      headcountTotal: 24,
+    });
+    const evaluation = evaluateAttendanceGrowth(
+      [sunday, current, previous, earlier],
+      sunday,
+      [],
+    );
+    expect(evaluation.baselineScope).toBe("all_services");
+    expect(evaluation.historyCount).toBe(3);
+    const total = evaluation.metrics.find((entry) => entry.metric === "total")!;
+    expect(total.previousValue).toBe(24);
+    expect(total.trend).toBe("flat");
+    expect(evaluation.headline).toBe(
+      "Total attendance held steady at 24 vs the previous recorded service.",
+    );
+    expect(evaluation.insights).toContain(
+      "No attendance goals are set for this service yet. Set a target to track progress.",
+    );
+  });
+
+  it("handles first records and unrecorded headcounts", () => {
+    const first = evaluateAttendanceGrowth([current], current, []);
+    expect(first.baselineScope).toBe("none");
+    expect(first.headline).toBe(
+      "First recorded headcount for Wednesday Service: 24 in total.",
+    );
+    expect(first.insights).toContain(
+      "No attendance goals are set for this service yet. Set a target to track progress.",
+    );
+
+    const empty = makeSession({
+      id: UUID_D,
+      serviceDate: "2026-12-23",
+      maleCount: null,
+      femaleCount: null,
+      teensCount: null,
+      childrenCount: null,
+      firstTimersCount: null,
+      headcountTotal: 0,
+      headcountRecorded: false,
+    });
+    const unrecorded = evaluateAttendanceGrowth(
+      [empty, current, previous],
+      empty,
+      [],
+    );
+    expect(unrecorded.recorded).toBe(false);
+    expect(unrecorded.headline).toBe(
+      "No headcount has been captured for this session yet.",
+    );
+    expect(unrecorded.metrics.find((entry) => entry.metric === "total")?.trend).toBe(
+      "unrecorded",
+    );
+    expect(unrecorded.metrics.find((entry) => entry.metric === "total")?.goal).toBeNull();
+  });
+
+  it("exposes metric values and labels for all headcount metrics", () => {
+    expect(metricValue(current, "total")).toBe(24);
+    expect(metricValue(current, "male")).toBe(7);
+    expect(metricValue(current, "female")).toBe(8);
+    expect(metricValue(current, "teens")).toBe(5);
+    expect(metricValue(current, "children")).toBe(4);
+    expect(metricValue(current, "first_timers")).toBeNull();
+    expect(attendanceMetricLabel("first_timers")).toBe("First timers");
+    expect(attendanceMetricLabel("total")).toBe("Total attendance");
+  });
+
+  it("validates headcount and goal inputs", () => {
+    const validHeadcount = {
+      sessionId: UUID_A,
+      maleCount: 7,
+      femaleCount: 8,
+      teensCount: 5,
+      childrenCount: 4,
+      firstTimersCount: null,
+    };
+    expect(attendanceHeadcountSchema.safeParse(validHeadcount).success).toBe(true);
+    expect(
+      attendanceHeadcountSchema.safeParse({
+        ...validHeadcount,
+        firstTimersCount: 5,
+      }).success,
+    ).toBe(true);
+    expect(
+      attendanceHeadcountSchema.safeParse({
+        ...validHeadcount,
+        firstTimersCount: 25,
+      }).success,
+    ).toBe(false);
+    expect(
+      attendanceHeadcountSchema.safeParse({ ...validHeadcount, maleCount: -1 })
+        .success,
+    ).toBe(false);
+    expect(
+      attendanceHeadcountSchema.safeParse({ ...validHeadcount, teensCount: 1.5 })
+        .success,
+    ).toBe(false);
+    expect(
+      attendanceHeadcountSchema.safeParse({
+        ...validHeadcount,
+        sessionId: "not-a-uuid",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      saveAttendanceGoalSchema.safeParse({
+        serviceTypeId: "",
+        metric: "total",
+        targetValue: 30,
+        notes: "Church-wide target",
+      }).success,
+    ).toBe(true);
+    expect(
+      saveAttendanceGoalSchema.safeParse({
+        serviceTypeId: TYPE_WEDNESDAY,
+        metric: "teens",
+        targetValue: 10,
+        notes: "",
+      }).success,
+    ).toBe(true);
+    expect(
+      saveAttendanceGoalSchema.safeParse({
+        metric: "total",
+        targetValue: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      saveAttendanceGoalSchema.safeParse({
+        metric: "attendance",
+        targetValue: 10,
+      }).success,
+    ).toBe(false);
+    expect(
+      saveAttendanceGoalSchema.safeParse({
+        serviceTypeId: "invalid",
+        metric: "total",
+        targetValue: 10,
+      }).success,
+    ).toBe(false);
   });
 });

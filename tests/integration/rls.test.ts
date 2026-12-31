@@ -122,6 +122,7 @@ const STAGE_THREE_TABLES = [
   "service_sessions",
   "attendance_batches",
   "attendance_records",
+  "attendance_goals",
 ] as const;
 
 (hasEnv ? describe : describe.skip)(
@@ -184,6 +185,12 @@ const STAGE_THREE_TABLES = [
         batch_name: "Anon probe",
       });
       expect(batch.error).not.toBeNull();
+
+      const goal = await anon.from("attendance_goals").insert({
+        metric: "total",
+        target_value: 10,
+      });
+      expect(goal.error).not.toBeNull();
     });
   },
 );
@@ -377,6 +384,7 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       const trackedSessionIds: string[] = [];
       const trackedPersonIds: string[] = [];
       const trackedAuditRecordIds: string[] = [];
+      const trackedGoalIds: string[] = [];
       const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const basePhone = `080${String(Date.now()).slice(-8)}`;
 
@@ -423,6 +431,18 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
               console.error(
                 "Stage 3 cleanup persons:",
                 personsDelete.error.message,
+              );
+            }
+          }
+          if (trackedGoalIds.length > 0) {
+            const goalsDelete = await service
+              .from("attendance_goals")
+              .delete()
+              .in("id", trackedGoalIds);
+            if (goalsDelete.error) {
+              console.error(
+                "Stage 3 cleanup attendance_goals:",
+                goalsDelete.error.message,
               );
             }
           }
@@ -663,6 +683,69 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
           { id: recordBId, attendance_status: "absent" },
         ]);
 
+        // --- Aggregate headcount capture and goals ---
+        const headcountUpdate = await client
+          .from("service_sessions")
+          .update({
+            male_count: 7,
+            female_count: 8,
+            teens_count: 5,
+            children_count: 4,
+            first_timers_count: null,
+          })
+          .eq("id", sessionId)
+          .select("male_count, headcount_total, headcount_recorded");
+        expect(headcountUpdate.error).toBeNull();
+        expect(headcountUpdate.data?.[0]).toMatchObject({
+          male_count: 7,
+          headcount_total: 24,
+          headcount_recorded: true,
+        });
+
+        const negativeHeadcount = await client
+          .from("service_sessions")
+          .update({ male_count: -1 })
+          .eq("id", sessionId);
+        expect(negativeHeadcount.error).not.toBeNull();
+
+        const goalInsert = await client
+          .from("attendance_goals")
+          .insert({
+            service_type_id: wednesday?.id,
+            metric: "children",
+            target_value: 15,
+            notes: `Probe goal ${suffix}`,
+          })
+          .select("id, target_value")
+          .single();
+        expect(goalInsert.error).toBeNull();
+        const goalId = goalInsert.data?.id as string;
+        trackedGoalIds.push(goalId);
+        trackedAuditRecordIds.push(goalId);
+
+        const duplicateGoal = await client.from("attendance_goals").insert({
+          service_type_id: wednesday?.id,
+          metric: "children",
+          target_value: 20,
+        });
+        expect(duplicateGoal.error).not.toBeNull();
+
+        const goalUpdate = await client
+          .from("attendance_goals")
+          .update({ target_value: 18 })
+          .eq("id", goalId)
+          .select("id, target_value");
+        expect(goalUpdate.error).toBeNull();
+        expect(goalUpdate.data).toEqual([{ id: goalId, target_value: 18 }]);
+
+        const goalDelete = await client
+          .from("attendance_goals")
+          .delete()
+          .eq("id", goalId)
+          .select("id");
+        expect(goalDelete.error).toBeNull();
+        expect(goalDelete.data).toHaveLength(1);
+
         // --- Provisional figures excluded from verified reporting ---
         const pendingSummary = await client.rpc(
           "get_attendance_session_summaries",
@@ -684,6 +767,13 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
           excused_count: 0,
           total_count: 3,
           batch_count: 1,
+          male_count: 7,
+          female_count: 8,
+          teens_count: 5,
+          children_count: 4,
+          first_timers_count: null,
+          headcount_total: 24,
+          headcount_recorded: true,
         });
 
         const pendingOverview = await client.rpc("get_attendance_overview", {

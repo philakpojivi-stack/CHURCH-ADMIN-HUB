@@ -16,6 +16,14 @@ export const SERVICE_SESSION_STATUS_VALUES = [
 ] as const;
 export const ATTENDANCE_STATUS_VALUES = ["present", "absent", "excused"] as const;
 export const ATTENDANCE_ENTRY_METHOD_VALUES = ["manual", "batch", "import"] as const;
+export const ATTENDANCE_GOAL_METRIC_VALUES = [
+  "total",
+  "male",
+  "female",
+  "teens",
+  "children",
+  "first_timers",
+] as const;
 export const SESSION_WORKFLOW_ACTION_VALUES = [
   "submit",
   "verify",
@@ -130,6 +138,54 @@ export const attendanceSessionIdSchema = z.object({
   sessionId: z.string().uuid("Invalid service session reference."),
 });
 
+const headcountValueSchema = z
+  .number("Enter a whole number.")
+  .int("Enter a whole number.")
+  .min(0, "Count cannot be negative.")
+  .max(1_000_000, "Count is too large.");
+
+export const attendanceHeadcountSchema = z
+  .object({
+    sessionId: z.string().uuid("Invalid service session reference."),
+    maleCount: headcountValueSchema,
+    femaleCount: headcountValueSchema,
+    teensCount: headcountValueSchema,
+    childrenCount: headcountValueSchema,
+    firstTimersCount: headcountValueSchema.nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const total =
+      data.maleCount + data.femaleCount + data.teensCount + data.childrenCount;
+    if (
+      data.firstTimersCount !== null &&
+      data.firstTimersCount !== undefined &&
+      data.firstTimersCount > total
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["firstTimersCount"],
+        message: "First timers cannot exceed the total headcount.",
+      });
+    }
+  });
+
+export const saveAttendanceGoalSchema = z.object({
+  serviceTypeId: z
+    .union([z.literal(""), z.string().uuid("Select a valid service type.")])
+    .optional(),
+  metric: z.enum(ATTENDANCE_GOAL_METRIC_VALUES),
+  targetValue: z
+    .number("Enter a whole number.")
+    .int("Enter a whole number.")
+    .min(1, "Target must be at least 1.")
+    .max(100_000_000, "Target is too large."),
+  notes: optionalTrimmedString(500, "Notes are too long."),
+});
+
+export const attendanceGoalIdSchema = z.object({
+  goalId: z.string().uuid("Invalid attendance goal."),
+});
+
 export const attendanceReportFiltersSchema = z
   .object({
     dateFrom: optionalDateSchema,
@@ -148,6 +204,8 @@ export const attendanceReportFiltersSchema = z
     }
   });
 
+export type AttendanceHeadcountInput = z.infer<typeof attendanceHeadcountSchema>;
+export type SaveAttendanceGoalInput = z.infer<typeof saveAttendanceGoalSchema>;
 export type CreateServiceSessionInput = z.infer<typeof createServiceSessionSchema>;
 export type UpdateServiceSessionInput = z.infer<typeof updateServiceSessionSchema>;
 export type AddAttendanceRecordInput = z.infer<typeof addAttendanceRecordSchema>;

@@ -8,13 +8,16 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { isRegisterEditable } from "@/lib/attendance";
 import {
+  mapAttendanceGoalRow,
   mapAttendanceRecordJoin,
   mapSessionSummaryRow,
+  type RawAttendanceGoalRow,
   type RawAttendanceRecordJoin,
   type RawSessionSummaryRow,
 } from "@/lib/attendance-mappers";
 import type {
   AttendanceBatchRow,
+  AttendanceGoal,
   AttendancePersonOption,
   AttendanceRecordRow,
   AttendanceSessionSummary,
@@ -77,30 +80,38 @@ export default async function AttendanceRegisterPage({
     canExport: hasPermission(currentUser, "attendance.export"),
     canViewPeople,
     canCreatePerson: hasPermission(currentUser, "people.create"),
+    canManageGoals: hasPermission(currentUser, "attendance.manage_goals"),
   };
 
-  const [sessionsResult, serviceTypesResult, peopleResult] = await Promise.all([
-    supabase.rpc("get_attendance_session_summaries", {
-      p_date_from: null,
-      p_date_to: null,
-      p_service_type_id: null,
-      p_status: null,
-      p_limit: 300,
-    }),
-    supabase
-      .from("service_types")
-      .select("id, name, system_key, description, is_active")
-      .order("name", { ascending: true }),
-    canViewPeople
-      ? supabase
-          .from("persons")
-          .select("id, first_name, middle_name, last_name, phone")
-          .eq("record_status", "active")
-          .order("last_name", { ascending: true })
-          .order("first_name", { ascending: true })
-          .limit(1000)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const [sessionsResult, serviceTypesResult, peopleResult, goalsResult] =
+    await Promise.all([
+      supabase.rpc("get_attendance_session_summaries", {
+        p_date_from: null,
+        p_date_to: null,
+        p_service_type_id: null,
+        p_status: null,
+        p_limit: 300,
+      }),
+      supabase
+        .from("service_types")
+        .select("id, name, system_key, description, is_active")
+        .order("name", { ascending: true }),
+      canViewPeople
+        ? supabase
+            .from("persons")
+            .select("id, first_name, middle_name, last_name, phone")
+            .eq("record_status", "active")
+            .order("last_name", { ascending: true })
+            .order("first_name", { ascending: true })
+            .limit(1000)
+        : Promise.resolve({ data: [], error: null }),
+      supabase
+        .from("attendance_goals")
+        .select(
+          "id, service_type_id, metric, target_value, notes, created_at, updated_at, service_types ( name )",
+        )
+        .order("created_at", { ascending: true }),
+    ]);
 
   if (sessionsResult.error) {
     console.error(
@@ -113,6 +124,9 @@ export default async function AttendanceRegisterPage({
   }
   if (peopleResult.error) {
     console.error("Failed to load people options:", peopleResult.error.message);
+  }
+  if (goalsResult.error) {
+    console.error("Failed to load attendance goals:", goalsResult.error.message);
   }
 
   const sessions: AttendanceSessionSummary[] = (
@@ -143,6 +157,10 @@ export default async function AttendanceRegisterPage({
     }),
     phone: row.phone,
   }));
+
+  const goals: AttendanceGoal[] = (
+    (goalsResult.data ?? []) as unknown as RawAttendanceGoalRow[]
+  ).map(mapAttendanceGoalRow);
 
   let selectedSession: AttendanceSessionSummary | null = null;
   let invalidSession = false;
@@ -216,7 +234,7 @@ export default async function AttendanceRegisterPage({
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="Attendance register"
-        description="Record entries, add new visitors after duplicate checks, capture batches or approved CSV imports, then submit and verify the register. Complete registers are locked and used for reporting."
+        description="Record entries, capture the session headcount and set attendance goals, add new visitors after duplicate checks, capture batches or approved CSV imports, then submit and verify the register. Complete registers are locked and used for reporting."
       />
       <AttendanceTabs />
       <RegisterView
@@ -225,6 +243,7 @@ export default async function AttendanceRegisterPage({
         records={records}
         batches={batches}
         people={people}
+        goals={goals}
         permissions={permissions}
         serviceTypes={serviceTypes}
         today={todayDateOnly()}
