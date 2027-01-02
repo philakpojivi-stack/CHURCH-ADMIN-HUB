@@ -348,12 +348,13 @@ function AddMemberDialogForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="member-birthday">Birthday (optional)</Label>
+              <Label htmlFor="member-birthday">Birthday</Label>
               <Input
                 id="member-birthday"
                 type="date"
                 value={birthday}
                 onChange={(event) => setBirthday(event.target.value)}
+                required
                 aria-invalid={Boolean(fieldErrors.birthday)}
               />
               <FieldError message={fieldErrors.birthday} />
@@ -415,7 +416,7 @@ function AddMemberDialogForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="member-phone">Phone (optional)</Label>
+              <Label htmlFor="member-phone">Phone</Label>
               <Input
                 id="member-phone"
                 type="tel"
@@ -423,6 +424,7 @@ function AddMemberDialogForm({
                 onChange={(event) => setPhone(event.target.value)}
                 placeholder="0801 234 5678"
                 autoComplete="off"
+                required
                 aria-invalid={Boolean(fieldErrors.phone)}
               />
               <FieldError message={fieldErrors.phone} />
@@ -577,12 +579,13 @@ function EditMemberDialogForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="edit-member-birthday">Birthday (optional)</Label>
+              <Label htmlFor="edit-member-birthday">Birthday</Label>
               <Input
                 id="edit-member-birthday"
                 type="date"
                 value={birthday}
                 onChange={(event) => setBirthday(event.target.value)}
+                required
                 aria-invalid={Boolean(fieldErrors.birthday)}
               />
               <FieldError message={fieldErrors.birthday} />
@@ -644,13 +647,14 @@ function EditMemberDialogForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="edit-member-phone">Phone (optional)</Label>
+              <Label htmlFor="edit-member-phone">Phone</Label>
               <Input
                 id="edit-member-phone"
                 type="tel"
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
                 autoComplete="off"
+                required
                 aria-invalid={Boolean(fieldErrors.phone)}
               />
               <FieldError message={fieldErrors.phone} />
@@ -904,12 +908,9 @@ function buildStatusMap(
   marks: CellMemberAttendanceMark[],
   serviceType: CellServiceType,
   serviceDate: string,
-): Record<string, CellMemberAttendanceStatus> {
-  const statuses: Record<string, CellMemberAttendanceStatus> = {};
+): Partial<Record<string, CellMemberAttendanceStatus>> {
+  const statuses: Partial<Record<string, CellMemberAttendanceStatus>> = {};
   const memberIds = new Set(members.map((member) => member.id));
-  for (const member of members) {
-    statuses[member.id] = "present";
-  }
   for (const mark of marks) {
     if (
       mark.serviceType === serviceType &&
@@ -968,7 +969,7 @@ function CellAttendanceTrackerDialogForm({
   const [serviceType, setServiceType] = useState<CellServiceType>(initialType);
   const [serviceDate, setServiceDate] = useState(initialDate);
   const [statuses, setStatuses] = useState<
-    Record<string, CellMemberAttendanceStatus>
+    Partial<Record<string, CellMemberAttendanceStatus>>
   >(() => buildStatusMap(members, marks, initialType, initialDate));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -977,16 +978,22 @@ function CellAttendanceTrackerDialogForm({
     (sum, member) => sum + (statuses[member.id] === "present" ? 1 : 0),
     0,
   );
-  const absentCount = members.length - presentCount;
+  const absentCount = members.reduce(
+    (sum, member) => sum + (statuses[member.id] === "absent" ? 1 : 0),
+    0,
+  );
+  const unmarkedCount = members.length - presentCount - absentCount;
 
   function markAll(status: CellMemberAttendanceStatus) {
-    const next: Record<string, CellMemberAttendanceStatus> = {};
+    const next: Partial<Record<string, CellMemberAttendanceStatus>> = {};
     for (const member of members) next[member.id] = status;
     setStatuses(next);
+    setFieldErrors({});
   }
 
   function setMemberStatus(memberId: string, status: CellMemberAttendanceStatus) {
     setStatuses((current) => ({ ...current, [memberId]: status }));
+    setFieldErrors({});
   }
 
   function changeServiceType(nextType: CellServiceType) {
@@ -1006,6 +1013,14 @@ function CellAttendanceTrackerDialogForm({
       return;
     }
 
+    if (members.some((member) => !statuses[member.id])) {
+      setFieldErrors({
+        entries: "Select Present or Absent for every member before saving.",
+      });
+      toast.error("Attendance is required for every member.");
+      return;
+    }
+
     setSaving(true);
     setFieldErrors({});
     try {
@@ -1015,7 +1030,7 @@ function CellAttendanceTrackerDialogForm({
         serviceDate,
         entries: members.map((member) => ({
           memberId: member.id,
-          status: statuses[member.id] ?? "present",
+          status: statuses[member.id] as CellMemberAttendanceStatus,
         })),
       });
       if (!result.ok) {
@@ -1041,8 +1056,8 @@ function CellAttendanceTrackerDialogForm({
             {record ? "Update attendance summary" : "Track member attendance"}
           </DialogTitle>
           <DialogDescription>
-            Mark each member present or absent for the service. The attendance
-            summary is calculated from these member records.
+            Mark every member present or absent for the service. Each member is
+            required; the attendance summary is calculated from these records.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -1088,7 +1103,7 @@ function CellAttendanceTrackerDialogForm({
             </p>
           ) : null}
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
               <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-700">
                 Present
@@ -1103,6 +1118,14 @@ function CellAttendanceTrackerDialogForm({
               </p>
               <p className="text-lg font-semibold tabular-nums text-rose-900">
                 {absentCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-amber-800">
+                Unmarked
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-amber-900">
+                {unmarkedCount}
               </p>
             </div>
             <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
@@ -1145,7 +1168,7 @@ function CellAttendanceTrackerDialogForm({
               </div>
               <div className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border">
                 {members.map((member) => {
-                  const status = statuses[member.id] ?? "present";
+                  const status = statuses[member.id];
                   return (
                     <div
                       key={member.id}

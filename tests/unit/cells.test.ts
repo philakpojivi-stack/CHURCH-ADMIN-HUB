@@ -9,10 +9,12 @@ import {
   addCellMemberSchema,
   createCellSchema,
   deleteCellAttendanceSummarySchema,
+  deleteCellSchema,
   reviewCellMemberSchema,
   saveCellMemberAttendanceSchema,
   saveCellMemberProgressSchema,
   updateCellMemberSchema,
+  updateCellSchema,
 } from "@/lib/validation/cells";
 
 const cellId = "11111111-1111-4111-8111-111111111111";
@@ -24,30 +26,58 @@ describe("cell validation", () => {
     expect(parsed.name).toBe("Grace Cell");
     expect(createCellSchema.safeParse({ name: "A" }).success).toBe(false);
     expect(createCellSchema.safeParse({ name: "   " }).success).toBe(false);
+
+    const updated = updateCellSchema.parse({
+      cellId,
+      name: "  Grace Fellowship Cell  ",
+      description: "  New description  ",
+    });
+    expect(updated.name).toBe("Grace Fellowship Cell");
+    expect(updated.description).toBe("New description");
+    expect(
+      updateCellSchema.safeParse({ cellId, name: "A" }).success,
+    ).toBe(false);
+    expect(deleteCellSchema.safeParse({ cellId }).success).toBe(true);
+    expect(deleteCellSchema.safeParse({ cellId: "not-a-uuid" }).success).toBe(false);
   });
 
-  it("validates cell member contact details", () => {
-    const base = { cellId, fullName: "John Adeyemi" };
+  it("requires phone and birthday for cell members", () => {
+    const base = {
+      cellId,
+      fullName: "John Adeyemi",
+      phone: "0801 234 5678",
+      birthday: "1990-05-14",
+    };
     expect(
       addCellMemberSchema.safeParse({
         ...base,
-        phone: "0801 234 5678",
         email: "John@Example.com",
       }).success,
     ).toBe(true);
     expect(addCellMemberSchema.safeParse({ ...base, phone: "abc" }).success).toBe(false);
-    expect(addCellMemberSchema.safeParse({ ...base, email: "not-an-email" }).success).toBe(
-      false,
-    );
+    expect(
+      addCellMemberSchema.safeParse({ ...base, email: "not-an-email" }).success,
+    ).toBe(false);
     expect(addCellMemberSchema.safeParse({ ...base, fullName: "" }).success).toBe(false);
+    expect(addCellMemberSchema.safeParse({ ...base, phone: "" }).success).toBe(false);
+    expect(addCellMemberSchema.safeParse({ ...base, phone: "   " }).success).toBe(false);
+    expect(addCellMemberSchema.safeParse({ ...base, birthday: "" }).success).toBe(false);
+    const withoutPhone = { cellId, fullName: "John Adeyemi", birthday: "1990-05-14" };
+    const withoutBirthday = { cellId, fullName: "John Adeyemi", phone: "0801 234 5678" };
+    expect(addCellMemberSchema.safeParse(withoutPhone).success).toBe(false);
+    expect(addCellMemberSchema.safeParse(withoutBirthday).success).toBe(false);
   });
 
   it("validates birthday, sex, category and occupation for cell members", () => {
-    const base = { cellId, fullName: "John Adeyemi" };
+    const base = {
+      cellId,
+      fullName: "John Adeyemi",
+      phone: "0801 234 5678",
+      birthday: "1990-05-14",
+    };
 
     const parsed = addCellMemberSchema.parse({
       ...base,
-      birthday: "1990-05-14",
       sex: "male",
       category: "youth",
       occupation: "  Teacher  ",
@@ -64,9 +94,11 @@ describe("cell validation", () => {
     }
 
     expect(
-      addCellMemberSchema.safeParse({ ...base, birthday: "", sex: "", category: "" })
-        .success,
+      addCellMemberSchema.safeParse({ ...base, sex: "", category: "" }).success,
     ).toBe(true);
+    expect(
+      addCellMemberSchema.safeParse({ ...base, birthday: "" }).success,
+    ).toBe(false);
     expect(addCellMemberSchema.safeParse({ ...base, category: "senior" }).success).toBe(
       false,
     );
@@ -93,7 +125,7 @@ describe("cell validation", () => {
       cellId,
       memberId,
       fullName: "  Grace Okafor  ",
-      phone: "",
+      phone: "0801 234 5678",
       email: "Grace@Example.com",
       birthday: "1988-03-02",
       sex: "female",
@@ -122,6 +154,24 @@ describe("cell validation", () => {
         cellId,
         memberId,
         fullName: " ",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateCellMemberSchema.safeParse({
+        cellId,
+        memberId,
+        fullName: "Grace Okafor",
+        phone: "",
+        birthday: "1988-03-02",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateCellMemberSchema.safeParse({
+        cellId,
+        memberId,
+        fullName: "Grace Okafor",
+        phone: "0801 234 5678",
+        birthday: "",
       }).success,
     ).toBe(false);
   });

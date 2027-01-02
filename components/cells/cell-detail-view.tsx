@@ -57,6 +57,7 @@ import {
 import { formatDateShort } from "@/lib/format";
 import {
   confirmCellMemberAction,
+  deleteCellAction,
   deleteCellAttendanceSummaryAction,
   removeCellMemberAction,
   verifyCellMemberAction,
@@ -68,6 +69,7 @@ export function CellDetailView({
   attendance,
   memberAttendance,
   canManage,
+  canManageCell,
   canVerifyMembers,
   canEditProgress,
   canRecordAttendance,
@@ -78,6 +80,7 @@ export function CellDetailView({
   attendance: CellAttendanceSummary[];
   memberAttendance: CellMemberAttendanceMark[];
   canManage: boolean;
+  canManageCell: boolean;
   canVerifyMembers: boolean;
   canEditProgress: boolean;
   canRecordAttendance: boolean;
@@ -98,11 +101,37 @@ export function CellDetailView({
   const [deletingAttendanceId, setDeletingAttendanceId] = useState<string | null>(
     null,
   );
+  const [deletingCell, setDeletingCell] = useState(false);
 
   const totalPresent = attendance.reduce(
     (sum, record) => sum + record.presentCount,
     0,
   );
+
+  async function deleteCell() {
+    if (
+      !window.confirm(
+        `Delete “${cell.name}” and all of its members, attendance and progress? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingCell(true);
+    try {
+      const result = await deleteCellAction({ cellId: cell.id });
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(result.message ?? "Cell deleted.");
+      router.push("/cell-ministry");
+      router.refresh();
+    } catch {
+      toast.error("Could not delete the cell. Please try again.");
+    } finally {
+      setDeletingCell(false);
+    }
+  }
 
   async function removeMember(member: CellMember) {
     if (
@@ -219,11 +248,22 @@ export function CellDetailView({
                 All cells
               </Link>
             </Button>
-            {canManage ? (
-              <Button variant="outline" onClick={() => setEditOpen(true)}>
-                <Pencil className="size-4" />
-                Edit cell
-              </Button>
+            {canManageCell ? (
+              <>
+                <Button variant="outline" onClick={() => setEditOpen(true)}>
+                  <Pencil className="size-4" />
+                  Edit cell
+                </Button>
+                <Button
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
+                  onClick={deleteCell}
+                  disabled={deletingCell}
+                >
+                  <Trash2 className="size-4" />
+                  {deletingCell ? "Deleting…" : "Delete cell"}
+                </Button>
+              </>
             ) : null}
           </>
         }
@@ -663,9 +703,11 @@ export function CellDetailView({
         </CardContent>
       </Card>
 
+      {canManageCell ? (
+        <EditCellDialog cell={cell} open={editOpen} onOpenChange={setEditOpen} />
+      ) : null}
       {canManage ? (
         <>
-          <EditCellDialog cell={cell} open={editOpen} onOpenChange={setEditOpen} />
           <AddMemberDialog
             cellId={cell.id}
             open={addMemberOpen}

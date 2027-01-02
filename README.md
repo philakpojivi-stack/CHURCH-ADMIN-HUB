@@ -59,12 +59,13 @@ Built from the approved Development Blueprint and Implementation Plan. The appli
 - **Attendance (`/attendance`, `/attendance/sessions`, `/attendance/register`, `/attendance/reports`)**: service sessions, register workflow (`draft` -> `submitted` -> `complete`/`cancelled`, return/reopen/cancel), manual/batch/import recording, verification locks, unique person/session attendance and reporting RPCs.
 - Blueprint rules enforced: only complete/verified registers count in official reports; missing records are never treated as absence; attendance never changes membership; entries and unique attendees are counted separately; visitor registration runs duplicate checks first; reports filter by date and service type; attendance history appears on person profiles; export requires `attendance.export`; QR check-in remains deferred.
 - Seeded service types: Sunday Service, Wednesday Service, Special Church Service, Special Programme and Other approved service (managed via Settings in Stage 7).
+- **Cell Ministry (`/cell-ministry`)**: Cell Leaders manage their own cell (name, description, deletion), members and attendance; Cell Ministry Managers cover every cell, and Super Administrators can edit or delete any cell while confirming/verifying member entries. Phone and birthday are required for every cell member, and each member must be explicitly marked present or absent before an attendance summary is saved. Migration `0028` grants cell deletion with the same ownership rules as cell edits (cascading members, attendance and progress).
 
 ### Stage 2 - Core Administration
 
 - **People & Membership** (`/people`, `/people/[id]`): searchable, paginated register (25 records per page) with category tabs, duplicate-detected person creation, profile, archive/restore, custom category management, append-only membership history with automatic Confirmed member category sync, and consent records. Person profiles include permission-filtered **Ministry history**: evangelism contacts, follow-up assignments/outcomes, baptism candidate/session records and Foundation School enrolments (alongside attendance history).
 - **General Administration** (`/administration`): administrative records (`ORE-ADM-YYYY-####`), meetings and minutes with Lagos-local time and attendee lists, and correspondence (`ORE-COR-YYYY-####`) with deadlines/overdue badges.
-- People, membership, consent, records, meetings and correspondence are retained (no application delete grants except meeting attendee removal for corrections).
+- People, membership, consent, records, meetings and correspondence are retained (no application delete grants except meeting attendee removal for corrections and cell deletion in Cell Ministry).
 
 ### Stage 1 - Foundation
 

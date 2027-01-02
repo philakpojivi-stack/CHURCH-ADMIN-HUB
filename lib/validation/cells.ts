@@ -4,8 +4,8 @@ import {
   dateOnlySchema,
   isValidDateOnly,
   optionalEmailSchema,
-  optionalPhoneSchema,
   optionalTrimmedString,
+  requiredPhoneSchema,
   todayDateOnly,
 } from "./common";
 import {
@@ -26,19 +26,16 @@ const cellNameSchema = z
 const birthdaySchema = z
   .string()
   .trim()
+  .min(1, "Birthday is required.")
+  .refine(isValidDateOnly, "Enter a valid birthday.")
   .refine(
-    (value) => value === "" || isValidDateOnly(value),
-    "Enter a valid birthday.",
-  )
-  .refine(
-    (value) => value === "" || value >= "1900-01-01",
+    (value) => value >= "1900-01-01",
     "Birthday must be on or after 1 January 1900.",
   )
   .refine(
-    (value) => value === "" || value <= todayDateOnly(),
+    (value) => value <= todayDateOnly(),
     "Birthday cannot be in the future.",
-  )
-  .optional();
+  );
 
 const memberSexSchema = z
   .enum(CELL_MEMBER_SEX_VALUES)
@@ -58,7 +55,7 @@ const cellMemberDetailsShape = {
     .trim()
     .min(2, "Enter the member's full name.")
     .max(120, "Name is too long."),
-  phone: optionalPhoneSchema,
+  phone: requiredPhoneSchema,
   email: optionalEmailSchema,
   birthday: birthdaySchema,
   sex: memberSexSchema,
@@ -76,6 +73,10 @@ export const updateCellSchema = z.object({
   cellId: z.string().uuid("Invalid cell reference."),
   name: cellNameSchema,
   description: optionalTrimmedString(500, "Description is too long."),
+});
+
+export const deleteCellSchema = z.object({
+  cellId: z.string().uuid("Invalid cell reference."),
 });
 
 export const addCellMemberSchema = z.object({
@@ -145,6 +146,7 @@ export const deleteCellAttendanceSummarySchema = z.object({
 
 export type CreateCellInput = z.infer<typeof createCellSchema>;
 export type UpdateCellInput = z.infer<typeof updateCellSchema>;
+export type DeleteCellInput = z.infer<typeof deleteCellSchema>;
 export type AddCellMemberInput = z.infer<typeof addCellMemberSchema>;
 export type UpdateCellMemberInput = z.infer<typeof updateCellMemberSchema>;
 export type RemoveCellMemberInput = z.infer<typeof removeCellMemberSchema>;

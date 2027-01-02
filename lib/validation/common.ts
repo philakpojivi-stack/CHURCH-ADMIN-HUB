@@ -42,6 +42,13 @@ export const optionalPhoneSchema = z
   .regex(/^[0-9+()\-\s]*$/, "Phone number contains invalid characters.")
   .optional();
 
+export const requiredPhoneSchema = z
+  .string()
+  .trim()
+  .min(1, "Phone number is required.")
+  .max(30, "Phone number is too long.")
+  .regex(/^[0-9+()\-\s]+$/, "Phone number contains invalid characters.");
+
 export const optionalEmailSchema = z
   .string()
   .trim()

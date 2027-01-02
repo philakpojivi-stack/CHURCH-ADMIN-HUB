@@ -9,6 +9,7 @@ import {
   addCellMemberSchema,
   createCellSchema,
   deleteCellAttendanceSummarySchema,
+  deleteCellSchema,
   removeCellMemberSchema,
   reviewCellMemberSchema,
   saveCellMemberAttendanceSchema,
@@ -133,6 +134,39 @@ export async function updateCellAction(input: unknown): Promise<ActionResult> {
 
   revalidateCells(parsed.data.cellId);
   return { ok: true, message: "Cell details updated." };
+}
+
+export async function deleteCellAction(input: unknown): Promise<ActionResult> {
+  const auth = await getActionUser(CELL_MANAGE_PERMISSIONS);
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = deleteCellSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Invalid cell reference." };
+  }
+
+  const supabase = await createClient();
+  const { data: removed, error } = await supabase
+    .from("cells")
+    .delete()
+    .eq("id", parsed.data.cellId)
+    .select("id");
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not delete the cell: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+  if (!removed || removed.length === 0) {
+    return {
+      ok: false,
+      message: "That cell could not be found or you cannot delete it.",
+    };
+  }
+
+  revalidateCells();
+  return { ok: true, message: "Cell and its members were deleted." };
 }
 
 export async function addCellMemberAction(input: unknown): Promise<ActionResult> {

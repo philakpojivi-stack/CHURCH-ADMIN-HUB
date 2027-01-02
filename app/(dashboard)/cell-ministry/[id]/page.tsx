@@ -33,6 +33,10 @@ export default async function CellDetailPage({
       attendance={detail.attendance}
       memberAttendance={detail.memberAttendance}
       canManage={hasPermission(user, "cells.register_members")}
+      canManageCell={
+        hasPermission(user, "cells.manage") ||
+        hasPermission(user, "cells.manage_all")
+      }
       canVerifyMembers={hasPermission(user, "cells.manage_all")}
       canEditProgress={hasPermission(user, "cells.manage_progress")}
       canRecordAttendance={hasPermission(user, "cells.record_attendance")}
