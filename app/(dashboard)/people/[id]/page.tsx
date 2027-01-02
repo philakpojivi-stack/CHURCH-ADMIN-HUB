@@ -206,8 +206,8 @@ type RawFoundationStudent = {
   student_status: string;
   completion_status: string;
   foundation_school_classes:
-    | { class_name: string; class_level: string }
-    | { class_name: string; class_level: string }[]
+    | { class_name: string; class_level: string; school_type: string }
+    | { class_name: string; class_level: string; school_type: string }[]
     | null;
   foundation_school_completions:
     | {
@@ -379,7 +379,7 @@ export default async function PersonProfilePage({
           .from("foundation_school_students")
           .select(
             `id, enrolment_number, enrolment_date, student_status, completion_status,
-             foundation_school_classes ( class_name, class_level ),
+             foundation_school_classes ( class_name, class_level, school_type ),
              foundation_school_completions ( completion_date, completion_status, verification_status ),
              foundation_school_graduates ( graduation_date, graduation_status, certificate_reference )`,
           )
@@ -634,7 +634,10 @@ export default async function PersonProfilePage({
       id: row.id,
       enrolmentNumber: row.enrolment_number,
       enrolmentDate: row.enrolment_date,
-      className: fsClass?.class_name ?? "Foundation School class",
+      schoolType:
+        (fsClass?.school_type as PersonFoundationEnrolment["schoolType"]) ??
+        "foundation_school",
+      className: fsClass?.class_name ?? "Discipleship School class",
       classLevel: fsClass?.class_level ?? "—",
       studentStatus: row.student_status as FsStudentStatus,
       completionState: row.completion_status as FsCompletionState,

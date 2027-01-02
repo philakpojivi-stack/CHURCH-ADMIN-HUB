@@ -46,7 +46,7 @@ export const MINISTRY_ACCOUNT_TYPE_OPTIONS: {
     label: "Cell Leader",
     roleName: "Cell Leader",
     description:
-      "Own cell plus Evangelism, Baptism and Foundation School. Registers own cell members for Baptism candidates and Foundation School enrolment. No administrator, People, Attendance, User Management or Settings access.",
+      "Own cell plus Evangelism, Baptism and Discipleship Schools. Registers own cell members for Baptism candidates and Discipleship Schools enrolment. No administrator, People, Attendance, User Management or Settings access.",
   },
   {
     value: "cell_ministry_manager",
@@ -60,7 +60,7 @@ export const MINISTRY_ACCOUNT_TYPE_OPTIONS: {
     label: "Discipleship & Foundation School Manager",
     roleName: "Discipleship and Foundation School Manager",
     description:
-      "Oversees Foundation School, Baptism and Evangelism, registers cell members for Foundation School and Baptism, and tracks Discipleship Class progress. No People, Attendance, User Management or Settings access.",
+      "Oversees Discipleship Schools, Baptism and Evangelism, registers cell members for New Members School, Foundation School, School of Discipleship and Baptism, and tracks their completion. No People, Attendance, User Management or Settings access.",
   },
 ];
 

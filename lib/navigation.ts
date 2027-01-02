@@ -101,12 +101,12 @@ export const NAV_GROUPS: NavGroup[] = [
           "Baptism candidates, sessions, registrations and completion records.",
       },
       {
-        title: "Foundation School",
+        title: "Discipleship Schools",
         href: "/foundation-school",
         icon: "foundation_school",
         permission: "foundation_school.view",
         description:
-          "Loveworld Foundation School classes, students, lessons, attendance and graduates.",
+          "New Members School, Foundation School and School of Discipleship classes, students, lessons, attendance and graduates.",
       },
     ],
   },

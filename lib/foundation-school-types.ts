@@ -1,3 +1,12 @@
+export const DISCIPLESHIP_SCHOOL_TYPES = [
+  "new_members_school",
+  "foundation_school",
+  "school_of_discipleship",
+] as const;
+
+export type DiscipleshipSchoolType =
+  (typeof DISCIPLESHIP_SCHOOL_TYPES)[number];
+
 export type FsClassStatus = "planned" | "in_progress" | "completed" | "cancelled";
 
 export type FsStudentStatus =
@@ -25,6 +34,7 @@ export type FsClassRow = {
   id: string;
   className: string;
   classLevel: string;
+  schoolType: DiscipleshipSchoolType;
   description: string | null;
   facilitatorId: string | null;
   facilitatorName: string | null;
@@ -37,6 +47,7 @@ export type FsClassRow = {
 export type FsStudentRow = {
   id: string;
   personId: string;
+  schoolType: DiscipleshipSchoolType;
   personName: string;
   personPhone: string | null;
   enrolmentNumber: string;
@@ -53,6 +64,7 @@ export type FsLessonRow = {
   id: string;
   classId: string;
   className: string;
+  schoolType: DiscipleshipSchoolType;
   lessonTitle: string;
   lessonDate: string;
   facilitatorId: string | null;
@@ -65,6 +77,7 @@ export type FsLessonRow = {
 export type FsAttendanceRow = {
   id: string;
   studentId: string;
+  schoolType: DiscipleshipSchoolType;
   studentName: string;
   enrolmentNumber: string;
   lessonId: string;
@@ -81,6 +94,7 @@ export type FsAssessmentRow = {
   studentName: string;
   classId: string;
   className: string;
+  schoolType: DiscipleshipSchoolType;
   assessmentName: string;
   assessmentDate: string;
   score: string | null;
@@ -95,6 +109,7 @@ export type FsCompletionRow = {
   studentName: string;
   enrolmentNumber: string;
   className: string;
+  schoolType: DiscipleshipSchoolType;
   completionDate: string;
   completionStatus: "completed" | "incomplete";
   verificationStatus: FsVerificationStatus;
@@ -111,6 +126,7 @@ export type FsGraduateRow = {
   studentName: string;
   enrolmentNumber: string;
   className: string;
+  schoolType: DiscipleshipSchoolType;
   graduationDate: string;
   graduationStatus: FsGraduationStatus;
   certificateReference: string | null;

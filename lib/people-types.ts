@@ -14,6 +14,7 @@ import type {
   FollowUpMethod,
 } from "@/lib/evangelism-types";
 import type {
+  DiscipleshipSchoolType,
   FsCompletionState,
   FsGraduationStatus,
   FsStudentStatus,
@@ -200,6 +201,7 @@ export type PersonFoundationEnrolment = {
   id: string;
   enrolmentNumber: string;
   enrolmentDate: string;
+  schoolType: DiscipleshipSchoolType;
   className: string;
   classLevel: string;
   studentStatus: FsStudentStatus;

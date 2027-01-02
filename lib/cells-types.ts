@@ -107,6 +107,7 @@ export type CellMember = {
   category: CellMemberCategory | null;
   occupation: string | null;
   notes: string | null;
+  newMembersSchoolStatus: CellWorkflowStatus;
   foundationSchoolStatus: CellWorkflowStatus;
   discipleshipClassStatus: CellWorkflowStatus;
   baptismStatus: CellBaptismStatus;
@@ -128,6 +129,7 @@ export type CellMinistryMemberProgress = {
   fullName: string;
   phone: string | null;
   email: string | null;
+  newMembersSchoolStatus: CellWorkflowStatus;
   foundationSchoolStatus: CellWorkflowStatus;
   discipleshipClassStatus: CellWorkflowStatus;
   baptismStatus: CellBaptismStatus;

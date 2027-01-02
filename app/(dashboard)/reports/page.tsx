@@ -170,7 +170,7 @@ export default async function ReportsPage({
     },
     {
       module: "foundation_school",
-      label: "Loveworld Foundation School",
+      label: "Discipleship Schools",
       permitted: canFs,
       note: "Student enrolments across cohorts and graduate records.",
       metrics: [

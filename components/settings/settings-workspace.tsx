@@ -301,7 +301,7 @@ export function SettingsWorkspace({
                 />
                 <WorkspaceLink
                   href="/foundation-school"
-                  title="Foundation School"
+                  title="Discipleship Schools"
                   description="Manage cohorts, students, lessons and completions."
                 />
                 <WorkspaceLink
@@ -1000,7 +1000,7 @@ function FoundationDefaultsForm({
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <GraduationCap className="size-4 text-brand-purple" />
-          Foundation School defaults
+          Discipleship Schools defaults
         </CardTitle>
         <CardDescription>
           Prefill new class cohorts and student enrolments.

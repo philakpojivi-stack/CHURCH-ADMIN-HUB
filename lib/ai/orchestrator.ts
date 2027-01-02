@@ -261,7 +261,7 @@ export async function runPermissionAwareAiQuery({
     }
     sources.push({
       module: "foundation_school",
-      label: "Loveworld Foundation School",
+      label: "Discipleship Schools",
       href: "/foundation-school",
       period: `As of ${todayIso}`,
       recordCount: stuRes.count ?? 0,

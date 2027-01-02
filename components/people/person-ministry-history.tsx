@@ -36,12 +36,14 @@ import {
   isFollowUpOverdue,
 } from "@/lib/evangelism";
 import {
+  DISCIPLESHIP_SCHOOL_BADGE,
   FS_COMPLETION_STATE_LABELS,
   FS_GRADUATION_STATUS_LABELS,
   FS_STUDENT_STATUS_BADGE,
   FS_STUDENT_STATUS_LABELS,
   FS_VERIFICATION_BADGE,
   FS_VERIFICATION_LABELS,
+  discipleshipSchoolLabel,
 } from "@/lib/foundation-school";
 import { formatDateShort } from "@/lib/format";
 import type {
@@ -137,7 +139,7 @@ export function PersonMinistryHistory({
           Ministry history
         </CardTitle>
         <CardDescription>
-          Evangelism, baptism and Foundation School records linked to this
+          Evangelism, baptism and Discipleship Schools records linked to this
           person. Sections are shown according to your module view permissions.
         </CardDescription>
       </CardHeader>
@@ -489,13 +491,13 @@ export function PersonMinistryHistory({
           <section className="space-y-3 border-t border-border/70 pt-5">
             <SectionHeading
               icon={GraduationCap}
-              title="Loveworld Foundation School"
+              title="Discipleship Schools"
               count={history.foundationEnrolments.length}
               href="/foundation-school"
             />
             {history.foundationEnrolments.length === 0 ? (
               <EmptyLine>
-                No Foundation School enrolments recorded for this person.
+                No Discipleship Schools enrolments recorded for this person.
               </EmptyLine>
             ) : (
               <ul className="space-y-2">
@@ -515,6 +517,15 @@ export function PersonMinistryHistory({
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "font-medium",
+                            DISCIPLESHIP_SCHOOL_BADGE[enrolment.schoolType],
+                          )}
+                        >
+                          {discipleshipSchoolLabel(enrolment.schoolType)}
+                        </Badge>
                         <Badge
                           variant="secondary"
                           className={cn(

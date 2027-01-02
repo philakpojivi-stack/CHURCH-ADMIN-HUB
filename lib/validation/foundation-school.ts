@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { DISCIPLESHIP_SCHOOL_TYPES } from "@/lib/foundation-school-types";
+
 const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
 const optionalText = (max: number) =>
@@ -25,6 +27,7 @@ const optionalUuid = z
 export const fsClassSchema = z
   .object({
     id: z.string().uuid().optional(),
+    schoolType: z.enum(DISCIPLESHIP_SCHOOL_TYPES),
     className: z.string().trim().min(2, "Enter a class name.").max(180),
     classLevel: z.string().trim().min(1, "Enter a class level.").max(80),
     description: optionalText(1000),

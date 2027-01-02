@@ -191,6 +191,7 @@ describe("cell validation", () => {
       saveCellMemberProgressSchema.safeParse({
         cellId,
         memberId,
+        newMembersSchoolStatus: "completed",
         foundationSchoolStatus: "completed",
         discipleshipClassStatus: "in_progress",
         baptismStatus: "baptised",
@@ -200,6 +201,16 @@ describe("cell validation", () => {
       saveCellMemberProgressSchema.safeParse({
         cellId,
         memberId,
+        foundationSchoolStatus: "completed",
+        discipleshipClassStatus: "in_progress",
+        baptismStatus: "baptised",
+      }).success,
+    ).toBe(false);
+    expect(
+      saveCellMemberProgressSchema.safeParse({
+        cellId,
+        memberId,
+        newMembersSchoolStatus: "completed",
         foundationSchoolStatus: "completed",
         discipleshipClassStatus: "in_progress",
         baptismStatus: "unknown",

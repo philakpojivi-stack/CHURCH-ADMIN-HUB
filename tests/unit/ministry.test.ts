@@ -14,6 +14,10 @@ import {
   fsClassSchema,
   fsStudentSchema,
 } from "@/lib/validation/foundation-school";
+import {
+  DISCIPLESHIP_SCHOOL_OPTIONS,
+  discipleshipSchoolLabel,
+} from "@/lib/foundation-school";
 
 const VALID_UUID = "11111111-1111-4111-8111-111111111111";
 
@@ -81,6 +85,7 @@ describe("baptism validation", () => {
 describe("foundation school validation", () => {
   it("rejects end date earlier than start date on class cohorts", () => {
     const res = fsClassSchema.safeParse({
+      schoolType: "foundation_school",
       className: "Cohort A",
       classLevel: "Standard",
       startDate: "2027-02-10",
@@ -88,6 +93,46 @@ describe("foundation school validation", () => {
       status: "planned",
     });
     expect(res.success).toBe(false);
+  });
+
+  it("requires one of the three Discipleship Schools sub-categories", () => {
+    const base = {
+      className: "Cohort A",
+      classLevel: "Standard",
+      startDate: "2027-02-10",
+      status: "planned",
+    };
+    for (const schoolType of [
+      "new_members_school",
+      "foundation_school",
+      "school_of_discipleship",
+    ]) {
+      expect(fsClassSchema.safeParse({ ...base, schoolType }).success).toBe(
+        true,
+      );
+    }
+    expect(
+      fsClassSchema.safeParse({ ...base, schoolType: "unknown_school" })
+        .success,
+    ).toBe(false);
+    expect(fsClassSchema.safeParse(base).success).toBe(false);
+  });
+
+  it("labels all three Discipleship Schools sub-categories", () => {
+    expect(DISCIPLESHIP_SCHOOL_OPTIONS.map((option) => option.label)).toEqual([
+      "New Members School",
+      "Foundation School",
+      "School of Discipleship",
+    ]);
+    expect(discipleshipSchoolLabel("new_members_school")).toBe(
+      "New Members School",
+    );
+    expect(discipleshipSchoolLabel("foundation_school")).toBe(
+      "Foundation School",
+    );
+    expect(discipleshipSchoolLabel("school_of_discipleship")).toBe(
+      "School of Discipleship",
+    );
   });
 
   it("validates student enrolment schema", () => {

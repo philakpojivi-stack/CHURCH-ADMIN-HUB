@@ -1,4 +1,5 @@
 import type {
+  DiscipleshipSchoolType,
   FsAttendanceStatus,
   FsClassStatus,
   FsCompletionState,
@@ -7,6 +8,40 @@ import type {
   FsStudentStatus,
   FsVerificationStatus,
 } from "@/lib/foundation-school-types";
+
+export const DISCIPLESHIP_SCHOOL_OPTIONS: {
+  value: DiscipleshipSchoolType;
+  label: string;
+}[] = [
+  { value: "new_members_school", label: "New Members School" },
+  { value: "foundation_school", label: "Foundation School" },
+  { value: "school_of_discipleship", label: "School of Discipleship" },
+];
+
+export const DISCIPLESHIP_SCHOOL_LABELS: Record<
+  DiscipleshipSchoolType,
+  string
+> = {
+  new_members_school: "New Members School",
+  foundation_school: "Foundation School",
+  school_of_discipleship: "School of Discipleship",
+};
+
+export const DISCIPLESHIP_SCHOOL_BADGE: Record<
+  DiscipleshipSchoolType,
+  string
+> = {
+  new_members_school: "border-sky-200 bg-sky-50 text-sky-800",
+  foundation_school: "border-purple-200 bg-purple-50 text-purple-800",
+  school_of_discipleship: "border-amber-200 bg-amber-50 text-amber-800",
+};
+
+export function discipleshipSchoolLabel(value: string | null | undefined) {
+  return (
+    DISCIPLESHIP_SCHOOL_LABELS[value as DiscipleshipSchoolType] ??
+    "Foundation School"
+  );
+}
 
 export const FS_CLASS_STATUS_LABELS: Record<FsClassStatus, string> = {
   planned: "Planned",

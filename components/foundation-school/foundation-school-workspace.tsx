@@ -58,6 +58,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateShort } from "@/lib/format";
 import {
+  DISCIPLESHIP_SCHOOL_BADGE,
+  DISCIPLESHIP_SCHOOL_LABELS,
+  DISCIPLESHIP_SCHOOL_OPTIONS,
   FS_ATTENDANCE_STATUS_BADGE,
   FS_ATTENDANCE_STATUS_LABELS,
   FS_CLASS_STATUS_BADGE,
@@ -69,8 +72,10 @@ import {
   FS_STUDENT_STATUS_LABELS,
   FS_VERIFICATION_BADGE,
   FS_VERIFICATION_LABELS,
+  discipleshipSchoolLabel,
 } from "@/lib/foundation-school";
 import type {
+  DiscipleshipSchoolType,
   FsAssessmentRow,
   FsAttendanceRow,
   FsAttendanceStatus,
@@ -135,6 +140,24 @@ type Props = {
   todayIso: string;
 };
 
+function matchesSchoolFilter(
+  filter: DiscipleshipSchoolType | "all",
+  school: DiscipleshipSchoolType,
+): boolean {
+  return filter === "all" || filter === school;
+}
+
+function SchoolBadge({ school }: { school: DiscipleshipSchoolType }) {
+  return (
+    <Badge
+      variant="outline"
+      className={`font-normal ${DISCIPLESHIP_SCHOOL_BADGE[school]}`}
+    >
+      {DISCIPLESHIP_SCHOOL_LABELS[school]}
+    </Badge>
+  );
+}
+
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "overview", label: "Overview" },
   { key: "cell_members", label: "Cell Members" },
@@ -169,6 +192,9 @@ export function FoundationSchoolWorkspace({
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<TabKey>("overview");
   const [search, setSearch] = useState("");
+  const [schoolFilter, setSchoolFilter] = useState<
+    DiscipleshipSchoolType | "all"
+  >("all");
 
   const [classOpen, setClassOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<FsClassRow | null>(null);
@@ -189,16 +215,91 @@ export function FoundationSchoolWorkspace({
 
   const needle = search.trim().toLowerCase();
 
+  const filteredClasses = useMemo(
+    () =>
+      classes.filter(
+        (c) =>
+          matchesSchoolFilter(schoolFilter, c.schoolType) &&
+          (!needle ||
+            c.className.toLowerCase().includes(needle) ||
+            c.classLevel.toLowerCase().includes(needle) ||
+            (c.facilitatorName ?? "").toLowerCase().includes(needle)),
+      ),
+    [classes, schoolFilter, needle],
+  );
+
   const filteredStudents = useMemo(
     () =>
       students.filter(
         (s) =>
-          !needle ||
-          s.personName.toLowerCase().includes(needle) ||
-          s.enrolmentNumber.toLowerCase().includes(needle) ||
-          s.className.toLowerCase().includes(needle),
+          matchesSchoolFilter(schoolFilter, s.schoolType) &&
+          (!needle ||
+            s.personName.toLowerCase().includes(needle) ||
+            s.enrolmentNumber.toLowerCase().includes(needle) ||
+            s.className.toLowerCase().includes(needle)),
       ),
-    [students, needle],
+    [students, schoolFilter, needle],
+  );
+
+  const filteredLessons = useMemo(
+    () =>
+      lessons.filter(
+        (l) =>
+          matchesSchoolFilter(schoolFilter, l.schoolType) &&
+          (!needle ||
+            l.lessonTitle.toLowerCase().includes(needle) ||
+            l.className.toLowerCase().includes(needle)),
+      ),
+    [lessons, schoolFilter, needle],
+  );
+
+  const filteredAttendance = useMemo(
+    () =>
+      attendance.filter(
+        (a) =>
+          matchesSchoolFilter(schoolFilter, a.schoolType) &&
+          (!needle ||
+            a.studentName.toLowerCase().includes(needle) ||
+            a.lessonTitle.toLowerCase().includes(needle)),
+      ),
+    [attendance, schoolFilter, needle],
+  );
+
+  const filteredAssessments = useMemo(
+    () =>
+      assessments.filter(
+        (a) =>
+          matchesSchoolFilter(schoolFilter, a.schoolType) &&
+          (!needle ||
+            a.studentName.toLowerCase().includes(needle) ||
+            a.className.toLowerCase().includes(needle) ||
+            a.assessmentName.toLowerCase().includes(needle)),
+      ),
+    [assessments, schoolFilter, needle],
+  );
+
+  const filteredCompletions = useMemo(
+    () =>
+      completions.filter(
+        (c) =>
+          matchesSchoolFilter(schoolFilter, c.schoolType) &&
+          (!needle ||
+            c.studentName.toLowerCase().includes(needle) ||
+            c.className.toLowerCase().includes(needle)),
+      ),
+    [completions, schoolFilter, needle],
+  );
+
+  const filteredGraduates = useMemo(
+    () =>
+      graduates.filter(
+        (g) =>
+          matchesSchoolFilter(schoolFilter, g.schoolType) &&
+          (!needle ||
+            g.studentName.toLowerCase().includes(needle) ||
+            g.className.toLowerCase().includes(needle)),
+      ),
+    [graduates, schoolFilter, needle],
   );
 
   const filteredCellMembers = useMemo(
@@ -213,10 +314,12 @@ export function FoundationSchoolWorkspace({
     [cellMembers, needle],
   );
 
-  const studentByPerson = useMemo(() => {
-    const map = new Map<string, FsStudentRow>();
+  const studentsByPerson = useMemo(() => {
+    const map = new Map<string, FsStudentRow[]>();
     for (const student of students) {
-      if (!map.has(student.personId)) map.set(student.personId, student);
+      const list = map.get(student.personId) ?? [];
+      list.push(student);
+      map.set(student.personId, list);
     }
     return map;
   }, [students]);
@@ -340,55 +443,123 @@ export function FoundationSchoolWorkspace({
           <CheckCircle2 className="size-4" />
           <AlertTitle>Review and approval access</AlertTitle>
           <AlertDescription>
-            Your role reviews and verifies Foundation School records. Cell
+            Your role reviews and verifies Discipleship Schools records. Cell
             Leaders and the Discipleship &amp; Foundation School Manager enrol
-            Cell Ministry members for Foundation School.
+            Cell Ministry members for New Members School, Foundation School and
+            School of Discipleship.
           </AlertDescription>
         </Alert>
       ) : null}
 
-      {tab === "overview" && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Class cohorts</CardDescription>
-              <CardTitle className="text-2xl">{classes.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {classes.filter((c) => c.status === "in_progress").length} in
-              progress
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Enrolled students</CardDescription>
-              <CardTitle className="text-2xl">{students.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Preserves history across cohorts
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Scheduled lessons</CardDescription>
-              <CardTitle className="text-2xl">{lessons.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {lessons.filter((l) => l.lessonStatus === "completed").length}{" "}
-              completed
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Graduates</CardDescription>
-              <CardTitle className="text-2xl">{graduates.length}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {completions.filter((c) => c.verificationStatus === "pending").length}{" "}
-              completions pending approval
-            </CardContent>
-          </Card>
+      {tab !== "overview" && tab !== "cell_members" ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSchoolFilter("all")}
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              schoolFilter === "all"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            All schools
+          </button>
+          {DISCIPLESHIP_SCHOOL_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => setSchoolFilter(option.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                schoolFilter === option.value
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
+      ) : null}
+
+      {tab === "overview" && (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Class cohorts</CardDescription>
+                <CardTitle className="text-2xl">{classes.length}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {classes.filter((c) => c.status === "in_progress").length} in
+                progress
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Enrolled students</CardDescription>
+                <CardTitle className="text-2xl">{students.length}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Preserves history across cohorts
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Scheduled lessons</CardDescription>
+                <CardTitle className="text-2xl">{lessons.length}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {lessons.filter((l) => l.lessonStatus === "completed").length}{" "}
+                completed
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Graduates</CardDescription>
+                <CardTitle className="text-2xl">{graduates.length}</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {
+                  completions.filter(
+                    (c) => c.verificationStatus === "pending",
+                  ).length
+                }{" "}
+                completions pending approval
+              </CardContent>
+            </Card>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {DISCIPLESHIP_SCHOOL_OPTIONS.map((option) => {
+              const schoolStudents = students.filter(
+                (s) => s.schoolType === option.value,
+              );
+              return (
+                <Card key={option.value}>
+                  <CardHeader className="pb-2">
+                    <CardDescription>{option.label}</CardDescription>
+                    <CardTitle className="text-2xl">
+                      {schoolStudents.length}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground">
+                    {
+                      schoolStudents.filter(
+                        (s) => s.studentStatus === "completed",
+                      ).length
+                    }{" "}
+                    completed ·{" "}
+                    {
+                      classes.filter(
+                        (c) => c.schoolType === option.value,
+                      ).length
+                    }{" "}
+                    classes
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {tab !== "overview" && (
@@ -409,9 +580,9 @@ export function FoundationSchoolWorkspace({
             <CardTitle className="text-base">Cell Ministry Members</CardTitle>
             <CardDescription>
               Every member added in Cell Ministry is linked to the central
-              people register and appears here. Foundation School, Discipleship
-              Class and Baptism progress stays in sync with enrolled student
-              records and completions.
+              people register and appears here. New Members School, Foundation
+              School, School of Discipleship and Baptism progress stays in sync
+              with enrolled student records, completions and graduations.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -426,20 +597,21 @@ export function FoundationSchoolWorkspace({
                     <TableRow>
                       <TableHead>Member</TableHead>
                       <TableHead>Cell</TableHead>
+                      <TableHead>New Members School</TableHead>
                       <TableHead>Foundation School</TableHead>
-                      <TableHead>Discipleship Class</TableHead>
+                      <TableHead>School of Discipleship</TableHead>
                       <TableHead>Baptism</TableHead>
-                      <TableHead>Enrolment</TableHead>
+                      <TableHead>School Enrolments</TableHead>
                       {canManageStudents && (
-                        <TableHead className="w-16" />
+                        <TableHead className="w-24" />
                       )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredCellMembers.map((m) => {
-                      const student = m.personId
-                        ? studentByPerson.get(m.personId)
-                        : undefined;
+                      const enrolled = m.personId
+                        ? studentsByPerson.get(m.personId) ?? []
+                        : [];
                       return (
                         <TableRow key={m.memberId}>
                           <TableCell>
@@ -460,6 +632,11 @@ export function FoundationSchoolWorkspace({
                           </TableCell>
                           <TableCell>
                             <WorkflowStatusBadge
+                              status={m.newMembersSchoolStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
                               status={m.foundationSchoolStatus}
                             />
                           </TableCell>
@@ -472,25 +649,34 @@ export function FoundationSchoolWorkspace({
                             <BaptismStatusBadge status={m.baptismStatus} />
                           </TableCell>
                           <TableCell>
-                            {student ? (
-                              <div className="space-y-1">
-                                <div className="text-sm text-foreground">
-                                  {student.className}
-                                </div>
-                                <Badge
-                                  variant="outline"
-                                  className={
-                                    FS_STUDENT_STATUS_BADGE[
-                                      student.studentStatus
-                                    ]
-                                  }
-                                >
-                                  {
-                                    FS_STUDENT_STATUS_LABELS[
-                                      student.studentStatus
-                                    ]
-                                  }
-                                </Badge>
+                            {enrolled.length > 0 ? (
+                              <div className="space-y-2">
+                                {enrolled.map((student) => (
+                                  <div key={student.id} className="space-y-1">
+                                    <div className="text-sm text-foreground">
+                                      {student.className}
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <SchoolBadge
+                                        school={student.schoolType}
+                                      />
+                                      <Badge
+                                        variant="outline"
+                                        className={
+                                          FS_STUDENT_STATUS_BADGE[
+                                            student.studentStatus
+                                          ]
+                                        }
+                                      >
+                                        {
+                                          FS_STUDENT_STATUS_LABELS[
+                                            student.studentStatus
+                                          ]
+                                        }
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
                             ) : (
                               <span className="text-xs text-muted-foreground">
@@ -500,20 +686,26 @@ export function FoundationSchoolWorkspace({
                           </TableCell>
                           {canManageStudents && (
                             <TableCell>
-                              {student ? (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => {
-                                    setStudentDefaultPersonId("");
-                                    setEditingStudent(student);
-                                    setStudentOpen(true);
-                                  }}
-                                  title="Edit student enrolment"
-                                >
-                                  <Pencil className="size-4" />
-                                </Button>
-                              ) : (
+                              <div className="flex flex-col gap-1">
+                                {enrolled.map((student) => (
+                                  <Button
+                                    key={student.id}
+                                    variant="ghost"
+                                    size="sm"
+                                    className="justify-start"
+                                    onClick={() => {
+                                      setStudentDefaultPersonId("");
+                                      setEditingStudent(student);
+                                      setStudentOpen(true);
+                                    }}
+                                    title={`Edit ${student.className}`}
+                                  >
+                                    <Pencil className="mr-1 size-3.5" />
+                                    {discipleshipSchoolLabel(
+                                      student.schoolType,
+                                    )}
+                                  </Button>
+                                ))}
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -531,9 +723,10 @@ export function FoundationSchoolWorkspace({
                                     setStudentOpen(true);
                                   }}
                                 >
+                                  <UserPlus className="mr-1 size-3.5" />
                                   Enrol
                                 </Button>
-                              )}
+                              </div>
                             </TableCell>
                           )}
                         </TableRow>
@@ -552,18 +745,20 @@ export function FoundationSchoolWorkspace({
           <CardHeader>
             <CardTitle className="text-base">Class Cohorts</CardTitle>
             <CardDescription>
-              Foundation School cohorts and assigned facilitators.
+              New Members School, Foundation School and School of Discipleship
+              cohorts and assigned facilitators.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {classes.length === 0 ? (
+            {filteredClasses.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No Foundation School classes created yet.
+                No Discipleship School classes found.
               </p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>School</TableHead>
                     <TableHead>Class Name</TableHead>
                     <TableHead>Level</TableHead>
                     <TableHead>Dates</TableHead>
@@ -573,8 +768,11 @@ export function FoundationSchoolWorkspace({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {classes.map((c) => (
+                  {filteredClasses.map((c) => (
                     <TableRow key={c.id}>
+                      <TableCell>
+                        <SchoolBadge school={c.schoolType} />
+                      </TableCell>
                       <TableCell className="font-medium">{c.className}</TableCell>
                       <TableCell>{c.classLevel}</TableCell>
                       <TableCell>
@@ -631,6 +829,7 @@ export function FoundationSchoolWorkspace({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>School</TableHead>
                     <TableHead>Enrolment #</TableHead>
                     <TableHead>Student</TableHead>
                     <TableHead>Class Cohort</TableHead>
@@ -643,6 +842,9 @@ export function FoundationSchoolWorkspace({
                 <TableBody>
                   {filteredStudents.map((s) => (
                     <TableRow key={s.id}>
+                      <TableCell>
+                        <SchoolBadge school={s.schoolType} />
+                      </TableCell>
                       <TableCell className="font-mono text-xs">
                         {s.enrolmentNumber}
                       </TableCell>
@@ -702,7 +904,7 @@ export function FoundationSchoolWorkspace({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {lessons.length === 0 ? (
+            {filteredLessons.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 No lessons scheduled yet.
               </p>
@@ -710,6 +912,7 @@ export function FoundationSchoolWorkspace({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>School</TableHead>
                     <TableHead>Lesson</TableHead>
                     <TableHead>Class</TableHead>
                     <TableHead>Date</TableHead>
@@ -719,8 +922,11 @@ export function FoundationSchoolWorkspace({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {lessons.map((l) => (
+                  {filteredLessons.map((l) => (
                     <TableRow key={l.id}>
+                      <TableCell>
+                        <SchoolBadge school={l.schoolType} />
+                      </TableCell>
                       <TableCell className="font-medium">
                         {l.lessonTitle}
                       </TableCell>
@@ -769,7 +975,7 @@ export function FoundationSchoolWorkspace({
             )}
           </CardHeader>
           <CardContent>
-            {attendance.length === 0 ? (
+            {filteredAttendance.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 No lesson attendance recorded yet.
               </p>
@@ -777,6 +983,7 @@ export function FoundationSchoolWorkspace({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>School</TableHead>
                     <TableHead>Student</TableHead>
                     <TableHead>Lesson</TableHead>
                     <TableHead>Date</TableHead>
@@ -785,38 +992,34 @@ export function FoundationSchoolWorkspace({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {attendance
-                    .filter(
-                      (a) =>
-                        !needle ||
-                        a.studentName.toLowerCase().includes(needle) ||
-                        a.lessonTitle.toLowerCase().includes(needle),
-                    )
-                    .map((a) => (
-                      <TableRow key={a.id}>
-                        <TableCell className="font-medium">
-                          {a.studentName}{" "}
-                          <span className="font-mono text-xs text-muted-foreground">
-                            ({a.enrolmentNumber})
-                          </span>
-                        </TableCell>
-                        <TableCell>{a.lessonTitle}</TableCell>
-                        <TableCell>{formatDateShort(a.lessonDate)}</TableCell>
-                        <TableCell>
-                          <Badge
-                            variant="outline"
-                            className={
-                              FS_ATTENDANCE_STATUS_BADGE[a.attendanceStatus]
-                            }
-                          >
-                            {FS_ATTENDANCE_STATUS_LABELS[a.attendanceStatus]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {a.notes ?? "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                  {filteredAttendance.map((a) => (
+                    <TableRow key={a.id}>
+                      <TableCell>
+                        <SchoolBadge school={a.schoolType} />
+                      </TableCell>
+                      <TableCell className="font-medium">
+                        {a.studentName}{" "}
+                        <span className="font-mono text-xs text-muted-foreground">
+                          ({a.enrolmentNumber})
+                        </span>
+                      </TableCell>
+                      <TableCell>{a.lessonTitle}</TableCell>
+                      <TableCell>{formatDateShort(a.lessonDate)}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={
+                            FS_ATTENDANCE_STATUS_BADGE[a.attendanceStatus]
+                          }
+                        >
+                          {FS_ATTENDANCE_STATUS_LABELS[a.attendanceStatus]}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {a.notes ?? "—"}
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
             )}
@@ -841,7 +1044,7 @@ export function FoundationSchoolWorkspace({
             )}
           </CardHeader>
           <CardContent>
-            {assessments.length === 0 ? (
+            {filteredAssessments.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 No assessments recorded yet.
               </p>
@@ -849,6 +1052,7 @@ export function FoundationSchoolWorkspace({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead>School</TableHead>
                     <TableHead>Student</TableHead>
                     <TableHead>Class</TableHead>
                     <TableHead>Assessment</TableHead>
@@ -858,8 +1062,11 @@ export function FoundationSchoolWorkspace({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {assessments.map((a) => (
+                  {filteredAssessments.map((a) => (
                     <TableRow key={a.id}>
+                      <TableCell>
+                        <SchoolBadge school={a.schoolType} />
+                      </TableCell>
                       <TableCell className="font-medium">
                         {a.studentName}
                       </TableCell>
@@ -902,7 +1109,7 @@ export function FoundationSchoolWorkspace({
               )}
             </CardHeader>
             <CardContent>
-              {completions.length === 0 ? (
+              {filteredCompletions.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   No completion records yet.
                 </p>
@@ -910,6 +1117,7 @@ export function FoundationSchoolWorkspace({
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead>School</TableHead>
                       <TableHead>Student</TableHead>
                       <TableHead>Class</TableHead>
                       <TableHead>Date</TableHead>
@@ -921,8 +1129,11 @@ export function FoundationSchoolWorkspace({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {completions.map((c) => (
+                    {filteredCompletions.map((c) => (
                       <TableRow key={c.id}>
+                        <TableCell>
+                          <SchoolBadge school={c.schoolType} />
+                        </TableCell>
                         <TableCell>
                           <PersonReference
                             personId={c.personId}
@@ -986,7 +1197,7 @@ export function FoundationSchoolWorkspace({
               <div>
                 <CardTitle className="text-base">Graduates</CardTitle>
                 <CardDescription>
-                  Authorised Foundation School graduate records.
+                  Authorised Discipleship Schools graduate records.
                 </CardDescription>
               </div>
               {canVerifyCompletion && (
@@ -997,7 +1208,7 @@ export function FoundationSchoolWorkspace({
               )}
             </CardHeader>
             <CardContent>
-              {graduates.length === 0 ? (
+              {filteredGraduates.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   No graduate records yet.
                 </p>
@@ -1005,6 +1216,7 @@ export function FoundationSchoolWorkspace({
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead>School</TableHead>
                       <TableHead>Student</TableHead>
                       <TableHead>Enrolment #</TableHead>
                       <TableHead>Class</TableHead>
@@ -1014,8 +1226,11 @@ export function FoundationSchoolWorkspace({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {graduates.map((g) => (
+                    {filteredGraduates.map((g) => (
                       <TableRow key={g.id}>
+                        <TableCell>
+                          <SchoolBadge school={g.schoolType} />
+                        </TableCell>
                         <TableCell>
                           <PersonReference
                             personId={g.personId}
@@ -1154,6 +1369,9 @@ function ClassDialog({
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
+  const [schoolType, setSchoolType] = useState<DiscipleshipSchoolType>(
+    fsClass?.schoolType ?? "foundation_school",
+  );
   const [className, setClassName] = useState(fsClass?.className ?? "");
   const [classLevel, setClassLevel] = useState(
     fsClass?.classLevel ?? defaultClassLevel,
@@ -1173,6 +1391,7 @@ function ClassDialog({
     startTransition(async () => {
       const res = await saveFsClassAction({
         id: fsClass?.id,
+        schoolType,
         className,
         classLevel,
         description,
@@ -1196,10 +1415,28 @@ function ClassDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {fsClass ? "Edit class cohort" : "New Foundation School class"}
+            {fsClass ? "Edit class cohort" : "New Discipleship School class"}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>School</Label>
+            <Select
+              value={schoolType}
+              onValueChange={(v) => setSchoolType(v as DiscipleshipSchoolType)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DISCIPLESHIP_SCHOOL_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="fc-name">Class name</Label>
             <Input
@@ -1403,7 +1640,7 @@ function StudentDialog({
                 <SelectContent>
                   {classes.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      {c.className}
+                      {c.className} · {discipleshipSchoolLabel(c.schoolType)}
                     </SelectItem>
                   ))}
                 </SelectContent>

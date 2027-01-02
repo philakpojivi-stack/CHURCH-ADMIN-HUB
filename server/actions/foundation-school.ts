@@ -28,6 +28,7 @@ function clean(value: string | undefined | null): string | null {
 
 function revalidateFs(personId?: string) {
   revalidatePath("/foundation-school");
+  revalidatePath("/cells");
   revalidatePath("/dashboard");
   if (personId) revalidatePath(`/people/${personId}`);
 }
@@ -50,6 +51,7 @@ export async function saveFsClassAction(
   const data = parsed.data;
   const supabase = await createClient();
   const payload = {
+    school_type: data.schoolType,
     class_name: data.className,
     class_level: data.classLevel,
     description: clean(data.description),

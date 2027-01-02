@@ -56,6 +56,7 @@ type RawMember = {
 type RawMemberProgress = {
   member_id: string;
   cell_id: string;
+  new_members_school_status: string;
   foundation_school_status: string;
   discipleship_class_status: string;
   baptism_status: string;
@@ -69,6 +70,7 @@ type RawMinistryMemberProgress = {
   full_name: string;
   phone: string | null;
   email: string | null;
+  new_members_school_status: string;
   foundation_school_status: string;
   discipleship_class_status: string;
   baptism_status: string;
@@ -79,7 +81,7 @@ const MEMBER_SELECT =
   "id, cell_id, person_id, full_name, phone, email, birthday, sex, category, occupation, notes, confirmed_at, verified_at, confirmed_by_user:users!cell_members_confirmed_by_fkey ( full_name ), verified_by_user:users!cell_members_verified_by_fkey ( full_name ), created_at";
 
 const MEMBER_PROGRESS_SELECT =
-  "member_id, cell_id, foundation_school_status, discipleship_class_status, baptism_status";
+  "member_id, cell_id, new_members_school_status, foundation_school_status, discipleship_class_status, baptism_status";
 
 type RawMemberAttendance = {
   cell_id: string;
@@ -133,6 +135,9 @@ function mapMember(
     category: (row.category as CellMemberCategory | null) ?? null,
     occupation: row.occupation,
     notes: row.notes,
+    newMembersSchoolStatus:
+      (progress?.new_members_school_status as CellWorkflowStatus | undefined) ??
+      "not_started",
     foundationSchoolStatus:
       (progress?.foundation_school_status as CellWorkflowStatus | undefined) ??
       "not_started",
@@ -561,6 +566,8 @@ export async function getCellMinistryMemberProgress(): Promise<
     fullName: row.full_name,
     phone: row.phone,
     email: row.email,
+    newMembersSchoolStatus:
+      (row.new_members_school_status as CellWorkflowStatus) ?? "not_started",
     foundationSchoolStatus:
       (row.foundation_school_status as CellWorkflowStatus) ?? "not_started",
     discipleshipClassStatus:

@@ -102,6 +102,7 @@ export const reviewCellMemberSchema = z.object({
 export const saveCellMemberProgressSchema = z.object({
   cellId: z.string().uuid("Invalid cell reference."),
   memberId: z.string().uuid("Invalid cell member reference."),
+  newMembersSchoolStatus: z.enum(CELL_WORKFLOW_STATUS_VALUES),
   foundationSchoolStatus: z.enum(CELL_WORKFLOW_STATUS_VALUES),
   discipleshipClassStatus: z.enum(CELL_WORKFLOW_STATUS_VALUES),
   baptismStatus: z.enum(CELL_BAPTISM_STATUS_VALUES),

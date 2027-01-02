@@ -52,7 +52,7 @@ describe("navigation model", () => {
       "Cell Ministry",
       "Evangelism",
       "Baptism",
-      "Foundation School",
+      "Discipleship Schools",
     ]);
     expect(titles).not.toContain("People");
     expect(titles).not.toContain("Administration");
@@ -118,7 +118,7 @@ describe("navigation model", () => {
       "Cell Ministry",
       "Evangelism",
       "Baptism",
-      "Foundation School",
+      "Discipleship Schools",
     ]);
   });
 

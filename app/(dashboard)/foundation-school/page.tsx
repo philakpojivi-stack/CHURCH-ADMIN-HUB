@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import type { UserOption } from "@/lib/evangelism-types";
 import type {
+  DiscipleshipSchoolType,
   FsAssessmentRow,
   FsAttendanceRow,
   FsAttendanceStatus,
@@ -25,7 +26,7 @@ import type {
 import { getWorkspaceDefaults } from "@/lib/settings-runtime";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Foundation School" };
+export const metadata: Metadata = { title: "Discipleship Schools" };
 
 type NameJoin = { full_name: string } | { full_name: string }[] | null;
 type PersonJoin =
@@ -33,8 +34,8 @@ type PersonJoin =
   | { first_name: string; last_name: string; phone: string | null }[]
   | null;
 type ClassJoin =
-  | { class_name: string }
-  | { class_name: string }[]
+  | { class_name: string; school_type: string }
+  | { class_name: string; school_type: string }[]
   | null;
 type StudentJoin =
   | {
@@ -60,7 +61,7 @@ function single<T>(val: T | T[] | null | undefined): T | null {
   return Array.isArray(val) ? (val[0] ?? null) : val;
 }
 
-export default async function FoundationSchoolPage() {
+export default async function DiscipleshipSchoolsPage() {
   const user = await requirePermission("foundation_school.view");
   const supabase = await createClient();
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -82,49 +83,49 @@ export default async function FoundationSchoolPage() {
     supabase
       .from("foundation_school_classes")
       .select(
-        "id, class_name, class_level, description, facilitator_id, start_date, end_date, status, created_at, facilitator:users!foundation_school_classes_facilitator_id_fkey(full_name)",
+        "id, class_name, class_level, school_type, description, facilitator_id, start_date, end_date, status, created_at, facilitator:users!foundation_school_classes_facilitator_id_fkey(full_name)",
       )
       .order("start_date", { ascending: false })
       .limit(100),
     supabase
       .from("foundation_school_students")
       .select(
-        "id, person_id, enrolment_number, enrolment_date, class_id, student_status, completion_status, notes, created_at, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name)",
+        "id, person_id, enrolment_number, enrolment_date, class_id, student_status, completion_status, notes, created_at, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name, school_type)",
       )
       .order("enrolment_date", { ascending: false })
       .limit(500),
     supabase
       .from("foundation_school_lessons")
       .select(
-        "id, class_id, lesson_title, lesson_date, facilitator_id, lesson_status, notes, created_at, fs_class:foundation_school_classes(class_name), facilitator:users!foundation_school_lessons_facilitator_id_fkey(full_name)",
+        "id, class_id, lesson_title, lesson_date, facilitator_id, lesson_status, notes, created_at, fs_class:foundation_school_classes(class_name, school_type), facilitator:users!foundation_school_lessons_facilitator_id_fkey(full_name)",
       )
       .order("lesson_date", { ascending: false })
       .limit(300),
     supabase
       .from("foundation_school_attendance")
       .select(
-        "id, student_id, lesson_id, attendance_status, notes, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone)), lesson:foundation_school_lessons(lesson_title, lesson_date)",
+        "id, student_id, lesson_id, attendance_status, notes, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name, school_type)), lesson:foundation_school_lessons(lesson_title, lesson_date)",
       )
       .order("created_at", { ascending: false })
       .limit(500),
     supabase
       .from("foundation_school_assessments")
       .select(
-        "id, student_id, class_id, assessment_name, assessment_date, score, remarks, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone)), fs_class:foundation_school_classes(class_name)",
+        "id, student_id, class_id, assessment_name, assessment_date, score, remarks, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone)), fs_class:foundation_school_classes(class_name, school_type)",
       )
       .order("assessment_date", { ascending: false })
       .limit(300),
     supabase
       .from("foundation_school_completions")
       .select(
-        "id, student_id, completion_date, completion_status, verification_status, approved_at, remarks, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name)), approver:users!foundation_school_completions_approved_by_fkey(full_name)",
+        "id, student_id, completion_date, completion_status, verification_status, approved_at, remarks, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name, school_type)), approver:users!foundation_school_completions_approved_by_fkey(full_name)",
       )
       .order("completion_date", { ascending: false })
       .limit(300),
     supabase
       .from("foundation_school_graduates")
       .select(
-        "id, student_id, graduation_date, graduation_status, certificate_reference, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name))",
+        "id, student_id, graduation_date, graduation_status, certificate_reference, created_at, student:foundation_school_students(person_id, enrolment_number, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name, school_type))",
       )
       .order("graduation_date", { ascending: false })
       .limit(300),
@@ -149,6 +150,7 @@ export default async function FoundationSchoolPage() {
     id: r.id,
     className: r.class_name,
     classLevel: r.class_level,
+    schoolType: (r.school_type as DiscipleshipSchoolType) ?? "foundation_school",
     description: r.description,
     facilitatorId: r.facilitator_id,
     facilitatorName: single(r.facilitator as NameJoin)?.full_name ?? null,
@@ -164,6 +166,7 @@ export default async function FoundationSchoolPage() {
     return {
       id: r.id,
       personId: r.person_id,
+      schoolType: (c?.school_type as DiscipleshipSchoolType) ?? "foundation_school",
       personName: p
         ? `${p.first_name} ${p.last_name}`.trim()
         : "Unknown person",
@@ -179,10 +182,13 @@ export default async function FoundationSchoolPage() {
     };
   });
 
-  const lessons: FsLessonRow[] = (lessonsRes.data ?? []).map((r) => ({
+  const lessons: FsLessonRow[] = (lessonsRes.data ?? []).map((r) => {
+    const c = single(r.fs_class as ClassJoin);
+    return {
     id: r.id,
     classId: r.class_id,
-    className: single(r.fs_class as ClassJoin)?.class_name ?? "Class",
+    className: c?.class_name ?? "Class",
+    schoolType: (c?.school_type as DiscipleshipSchoolType) ?? "foundation_school",
     lessonTitle: r.lesson_title,
     lessonDate: r.lesson_date,
     facilitatorId: r.facilitator_id,
@@ -190,15 +196,18 @@ export default async function FoundationSchoolPage() {
     lessonStatus: r.lesson_status as FsLessonStatus,
     notes: r.notes,
     createdAt: r.created_at,
-  }));
+  };
+  });
 
   const attendance: FsAttendanceRow[] = (attendanceRes.data ?? []).map((r) => {
     const s = single(r.student as StudentJoin);
     const p = single(s?.person);
     const l = single(r.lesson as LessonJoin);
+    const c = single(s?.fs_class);
     return {
       id: r.id,
       studentId: r.student_id,
+      schoolType: (c?.school_type as DiscipleshipSchoolType) ?? "foundation_school",
       studentName: p
         ? `${p.first_name} ${p.last_name}`.trim()
         : "Unknown student",
@@ -225,6 +234,7 @@ export default async function FoundationSchoolPage() {
           : "Unknown student",
         classId: r.class_id,
         className: c?.class_name ?? "Class",
+        schoolType: (c?.school_type as DiscipleshipSchoolType) ?? "foundation_school",
         assessmentName: r.assessment_name,
         assessmentDate: r.assessment_date,
         score: r.score,
@@ -248,6 +258,7 @@ export default async function FoundationSchoolPage() {
           : "Unknown student",
         enrolmentNumber: s?.enrolment_number ?? "—",
         className: c?.class_name ?? "Class",
+        schoolType: (c?.school_type as DiscipleshipSchoolType) ?? "foundation_school",
         completionDate: r.completion_date,
         completionStatus: r.completion_status as "completed" | "incomplete",
         verificationStatus: r.verification_status as FsVerificationStatus,
@@ -272,6 +283,7 @@ export default async function FoundationSchoolPage() {
         : "Unknown student",
       enrolmentNumber: s?.enrolment_number ?? "—",
       className: c?.class_name ?? "Class",
+      schoolType: (c?.school_type as DiscipleshipSchoolType) ?? "foundation_school",
       graduationDate: r.graduation_date,
       graduationStatus: r.graduation_status as FsGraduationStatus,
       certificateReference: r.certificate_reference,
@@ -311,8 +323,8 @@ export default async function FoundationSchoolPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Loveworld Foundation School"
-        description="Manage class cohorts, student enrolments, lessons, attendance, assessments, completions and graduate records."
+        title="Discipleship Schools"
+        description="Manage New Members School, Foundation School and School of Discipleship classes, enrolments, lessons, attendance, assessments, completions and graduates."
       />
       <FoundationSchoolWorkspace
         classes={classes}

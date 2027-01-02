@@ -734,6 +734,8 @@ function CellMemberProgressDialogForm({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const [newMembersSchoolStatus, setNewMembersSchoolStatus] =
+    useState<CellWorkflowStatus>(member.newMembersSchoolStatus);
   const [foundationSchoolStatus, setFoundationSchoolStatus] =
     useState<CellWorkflowStatus>(member.foundationSchoolStatus);
   const [discipleshipClassStatus, setDiscipleshipClassStatus] =
@@ -752,6 +754,7 @@ function CellMemberProgressDialogForm({
       const result = await saveCellMemberProgressAction({
         cellId,
         memberId: member.id,
+        newMembersSchoolStatus,
         foundationSchoolStatus,
         discipleshipClassStatus,
         baptismStatus,
@@ -777,12 +780,36 @@ function CellMemberProgressDialogForm({
         <DialogHeader>
           <DialogTitle>Update ministry progress</DialogTitle>
           <DialogDescription>
-            Track {member.fullName}&apos;s Foundation School, Discipleship Class
-            and Baptism status. Baptism and Foundation School records also update
-            these statuses automatically.
+            Track {member.fullName}&apos;s New Members School, Foundation
+            School, School of Discipleship and Baptism status. Baptism and
+            Discipleship Schools records also update these statuses
+            automatically.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <div className="space-y-2">
+            <Label htmlFor="progress-new-members-school">
+              New Members School
+            </Label>
+            <select
+              id="progress-new-members-school"
+              value={newMembersSchoolStatus}
+              onChange={(event) =>
+                setNewMembersSchoolStatus(
+                  event.target.value as CellWorkflowStatus,
+                )
+              }
+              className={NATIVE_SELECT_CLASSES}
+              aria-invalid={Boolean(fieldErrors.newMembersSchoolStatus)}
+            >
+              {CELL_WORKFLOW_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <FieldError message={fieldErrors.newMembersSchoolStatus} />
+          </div>
           <div className="space-y-2">
             <Label htmlFor="progress-foundation-school">
               Foundation School
@@ -808,7 +835,7 @@ function CellMemberProgressDialogForm({
           </div>
           <div className="space-y-2">
             <Label htmlFor="progress-discipleship-class">
-              Discipleship Class
+              School of Discipleship
             </Label>
             <select
               id="progress-discipleship-class"

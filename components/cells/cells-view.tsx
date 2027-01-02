@@ -284,7 +284,15 @@ export function CellsView({
                               <TableCell>
                                 <div className="flex flex-col gap-1.5">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="w-20 text-[11px] text-muted-foreground">
+                                    <span className="w-24 text-[11px] text-muted-foreground">
+                                      New Members
+                                    </span>
+                                    <WorkflowStatusBadge
+                                      status={member.newMembersSchoolStatus}
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-24 text-[11px] text-muted-foreground">
                                       Foundation
                                     </span>
                                     <WorkflowStatusBadge
@@ -292,15 +300,15 @@ export function CellsView({
                                     />
                                   </div>
                                   <div className="flex items-center gap-1.5">
-                                    <span className="w-20 text-[11px] text-muted-foreground">
-                                      Discipleship
+                                    <span className="w-24 text-[11px] text-muted-foreground">
+                                      School of Discipleship
                                     </span>
                                     <WorkflowStatusBadge
                                       status={member.discipleshipClassStatus}
                                     />
                                   </div>
                                   <div className="flex items-center gap-1.5">
-                                    <span className="w-20 text-[11px] text-muted-foreground">
+                                    <span className="w-24 text-[11px] text-muted-foreground">
                                       Baptism
                                     </span>
                                     <BaptismStatusBadge

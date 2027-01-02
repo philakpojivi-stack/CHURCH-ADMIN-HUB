@@ -420,6 +420,7 @@ export async function saveCellMemberProgressAction(
     {
       member_id: data.memberId,
       cell_id: data.cellId,
+      new_members_school_status: data.newMembersSchoolStatus,
       foundation_school_status: data.foundationSchoolStatus,
       discipleship_class_status: data.discipleshipClassStatus,
       baptism_status: data.baptismStatus,
