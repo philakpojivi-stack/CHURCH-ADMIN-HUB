@@ -30,7 +30,7 @@ export default async function LoginPage({
     <div>
       <div className="mb-7 space-y-1.5">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-purple">
-          Administrator access
+          Authorised access
         </p>
         <h2 className="text-2xl font-semibold tracking-tight text-brand-charcoal">
           Sign in to your workspace

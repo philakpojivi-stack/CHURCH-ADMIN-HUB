@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+
+import { cellServiceTypeLabel } from "@/lib/cells-types";
+import {
+  addCellMemberSchema,
+  createCellSchema,
+  saveCellAttendanceSchema,
+  updateCellMemberSchema,
+} from "@/lib/validation/cells";
+
+const cellId = "11111111-1111-4111-8111-111111111111";
+
+describe("cell validation", () => {
+  it("requires a meaningful cell name and trims input", () => {
+    expect(createCellSchema.safeParse({ name: "  Grace Cell  " }).success).toBe(true);
+    const parsed = createCellSchema.parse({ name: "  Grace Cell  " });
+    expect(parsed.name).toBe("Grace Cell");
+    expect(createCellSchema.safeParse({ name: "A" }).success).toBe(false);
+    expect(createCellSchema.safeParse({ name: "   " }).success).toBe(false);
+  });
+
+  it("validates cell member contact details", () => {
+    const base = { cellId, fullName: "John Adeyemi" };
+    expect(
+      addCellMemberSchema.safeParse({
+        ...base,
+        phone: "0801 234 5678",
+        email: "John@Example.com",
+      }).success,
+    ).toBe(true);
+    expect(addCellMemberSchema.safeParse({ ...base, phone: "abc" }).success).toBe(false);
+    expect(addCellMemberSchema.safeParse({ ...base, email: "not-an-email" }).success).toBe(
+      false,
+    );
+    expect(addCellMemberSchema.safeParse({ ...base, fullName: "" }).success).toBe(false);
+  });
+
+  it("validates cell member edits and requires matching references", () => {
+    const memberId = "22222222-2222-4222-8222-222222222222";
+    const parsed = updateCellMemberSchema.safeParse({
+      cellId,
+      memberId,
+      fullName: "  Grace Okafor  ",
+      phone: "",
+      email: "Grace@Example.com",
+      notes: "  New address  ",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.fullName).toBe("Grace Okafor");
+      expect(parsed.data.notes).toBe("New address");
+    }
+    expect(
+      updateCellMemberSchema.safeParse({
+        cellId,
+        memberId: "not-a-uuid",
+        fullName: "Grace Okafor",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateCellMemberSchema.safeParse({
+        cellId,
+        memberId,
+        fullName: " ",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts cell attendance for Sunday, Wednesday and special programmes", () => {
+    for (const serviceType of [
+      "sunday_service",
+      "wednesday_service",
+      "special_programme",
+    ]) {
+      const result = saveCellAttendanceSchema.safeParse({
+        cellId,
+        serviceType,
+        serviceDate: "2027-01-03",
+        maleCount: 3,
+        femaleCount: 4,
+        teensCount: 2,
+        childrenCount: 1,
+        firstTimersCount: 1,
+      });
+      expect(result.success).toBe(true);
+    }
+  });
+
+  it("rejects invalid attendance counts, dates and service types", () => {
+    const valid = {
+      cellId,
+      serviceType: "sunday_service",
+      serviceDate: "2027-01-03",
+      maleCount: 3,
+      femaleCount: 4,
+      teensCount: 2,
+      childrenCount: 1,
+      firstTimersCount: 1,
+    };
+
+    expect(
+      saveCellAttendanceSchema.safeParse({ ...valid, firstTimersCount: 11 }).success,
+    ).toBe(false);
+    expect(
+      saveCellAttendanceSchema.safeParse({ ...valid, maleCount: -1 }).success,
+    ).toBe(false);
+    expect(
+      saveCellAttendanceSchema.safeParse({ ...valid, serviceDate: "03/01/2027" }).success,
+    ).toBe(false);
+    expect(
+      saveCellAttendanceSchema.safeParse({ ...valid, serviceType: "other" }).success,
+    ).toBe(false);
+  });
+
+  it("labels cell service types", () => {
+    expect(cellServiceTypeLabel("sunday_service")).toBe("Sunday Service");
+    expect(cellServiceTypeLabel("wednesday_service")).toBe("Wednesday Service");
+    expect(cellServiceTypeLabel("special_programme")).toBe("Special Programme");
+  });
+});

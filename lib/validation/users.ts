@@ -19,7 +19,7 @@ export const createUserSchema = z.object({
   fullName: z
     .string()
     .trim()
-    .min(2, "Enter the administrator's full name.")
+    .min(2, "Enter the user's full name.")
     .max(120, "Name is too long."),
   email: emailSchema,
   phone: phoneSchema,
@@ -27,12 +27,32 @@ export const createUserSchema = z.object({
   roleIds: roleIdsSchema,
 });
 
+export const createRestrictedUserSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter the user's full name.")
+    .max(120, "Name is too long."),
+  email: emailSchema,
+  phone: phoneSchema,
+  password: passwordSchema,
+  cellName: z
+    .string()
+    .trim()
+    .max(120, "Cell name is too long.")
+    .refine(
+      (value) => value === "" || value.length >= 2,
+      "Enter a cell name of at least 2 characters.",
+    )
+    .optional(),
+});
+
 export const updateUserSchema = z.object({
   userId: z.string().uuid("Invalid user reference."),
   fullName: z
     .string()
     .trim()
-    .min(2, "Enter the administrator's full name.")
+    .min(2, "Enter the user's full name.")
     .max(120, "Name is too long."),
   phone: phoneSchema,
   accountStatus: z.enum(["active", "suspended"]),
@@ -47,5 +67,6 @@ export const rolePermissionUpdateSchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type CreateRestrictedUserInput = z.infer<typeof createRestrictedUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type RolePermissionUpdateInput = z.infer<typeof rolePermissionUpdateSchema>;

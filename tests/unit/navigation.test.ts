@@ -30,6 +30,64 @@ describe("navigation model", () => {
     expect(titles).toEqual(["Dashboard", "Notifications"]);
   });
 
+  it("gives a cell leader only the restricted ministry workspaces", () => {
+    const titles = itemTitles([
+      "cells.view",
+      "cells.manage",
+      "people.reference_view",
+      "users.reference_view",
+      "evangelism.view",
+      "evangelism.manage",
+      "evangelism.assign_followup",
+      "baptism.view",
+      "baptism.manage",
+      "foundation_school.view",
+      "foundation_school.manage_students",
+      "foundation_school.manage_classes",
+      "foundation_school.record_attendance",
+    ]);
+    expect(titles).toEqual([
+      "Dashboard",
+      "Cell Ministry",
+      "Evangelism",
+      "Baptism",
+      "Foundation School",
+    ]);
+    expect(titles).not.toContain("People");
+    expect(titles).not.toContain("Administration");
+    expect(titles).not.toContain("Attendance");
+    expect(titles).not.toContain("User Management");
+    expect(titles).not.toContain("Settings");
+    expect(titles).not.toContain("Audit Logs");
+  });
+
+  it("replaces the People navigation item with Cell Ministry for cell users", () => {
+    const titles = itemTitles(["people.view", "cells.view"]);
+    expect(titles).toEqual(["Dashboard", "Cell Ministry"]);
+    expect(titles).not.toContain("People");
+
+    const peopleOnly = itemTitles(["people.view"]);
+    expect(peopleOnly).toEqual(["Dashboard", "People"]);
+    expect(peopleOnly).not.toContain("Cell Ministry");
+  });
+
+  it("does not unlock admin navigation with reference-only permissions", () => {
+    const titles = itemTitles([
+      "people.reference_view",
+      "users.reference_view",
+    ]);
+    expect(titles).toEqual(["Dashboard"]);
+  });
+
+  it("shows Cell Ministry to Super Administrators holding cells.view", () => {
+    expect(itemTitles(["cells.view_all", "cells.manage_all"])).toEqual([
+      "Dashboard",
+    ]);
+    expect(
+      itemTitles(["cells.view", "cells.view_all", "cells.manage_all"]),
+    ).toEqual(["Dashboard", "Cell Ministry"]);
+  });
+
   it("keeps the approved module route map intact", () => {
     const hrefs = NAV_GROUPS.flatMap((group) =>
       group.items.map((item) => item.href),
@@ -38,6 +96,7 @@ describe("navigation model", () => {
       "/dashboard",
       "/administration",
       "/people",
+      "/cell-ministry",
       "/attendance",
       "/evangelism",
       "/baptism",

@@ -9,6 +9,7 @@ export type AdminUserRow = {
   lastLoginAt: string | null;
   createdAt: string;
   roles: { id: string; name: string }[];
+  cellNames: string[];
 };
 
 export type RoleOption = {

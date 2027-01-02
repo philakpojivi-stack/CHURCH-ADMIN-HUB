@@ -10,6 +10,7 @@ export const AUDIT_MODULE_LABELS: Record<string, string> = {
   attendance: "Attendance",
   auth: "Authentication",
   baptism: "Baptism",
+  cells: "Cell Ministry",
   documents: "Documents",
   evangelism: "Evangelism",
   foundation_school: "Foundation School",

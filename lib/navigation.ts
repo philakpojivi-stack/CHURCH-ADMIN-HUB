@@ -2,6 +2,7 @@ export type NavIconName =
   | "dashboard"
   | "administration"
   | "people"
+  | "cells"
   | "attendance"
   | "evangelism"
   | "baptism"
@@ -22,6 +23,11 @@ export type NavItem = {
   icon: NavIconName;
   /** Permission required to see the navigation item. Dashboard is always visible. */
   permission?: string;
+  /**
+   * Hides this item when the signed-in user holds the given permission.
+   * Used to swap the People register for Cell Ministry once cell access exists.
+   */
+  hiddenByPermission?: string;
   description?: string;
 };
 
@@ -58,8 +64,17 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/people",
         icon: "people",
         permission: "people.view",
+        hiddenByPermission: "cells.view",
         description:
           "Central people register, categories, membership records and person profiles.",
+      },
+      {
+        title: "Cell Ministry",
+        href: "/cell-ministry",
+        icon: "cells",
+        permission: "cells.view",
+        description:
+          "Cell leaders, cell members and service attendance by date for Sunday, Wednesday and special programmes.",
       },
       {
         title: "Attendance",
@@ -151,7 +166,7 @@ export const NAV_GROUPS: NavGroup[] = [
         href: "/users",
         icon: "users",
         permission: "users.view",
-        description: "Administrator accounts, roles and access status.",
+        description: "User accounts, roles and access status.",
       },
       {
         title: "Settings",
@@ -178,7 +193,10 @@ export function filterNavForPermissions(permissions: readonly string[]): NavGrou
   return NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter(
-      (item) => !item.permission || permissionSet.has(item.permission),
+      (item) =>
+        (!item.permission || permissionSet.has(item.permission)) &&
+        (!item.hiddenByPermission ||
+          !permissionSet.has(item.hiddenByPermission)),
     ),
   })).filter((group) => group.items.length > 0);
 }

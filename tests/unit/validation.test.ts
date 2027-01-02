@@ -8,6 +8,7 @@ import {
   resetPasswordSchema,
 } from "@/lib/validation/auth";
 import {
+  createRestrictedUserSchema,
   createUserSchema,
   updateUserSchema,
 } from "@/lib/validation/users";
@@ -158,6 +159,47 @@ describe("user management validation", () => {
     expect(
       createUserSchema.safeParse({ ...baseUser, phone: "+234 801-234-5678" }).success,
     ).toBe(true);
+  });
+
+  it("accepts restricted non-admin accounts with an optional cell name", () => {
+    const parsed = createRestrictedUserSchema.parse({
+      fullName: "  Grace Okoro  ",
+      email: "Grace@Example.com",
+      phone: "",
+      password: "Temporary1",
+      cellName: "  Grace Fellowship Cell  ",
+    });
+    expect(parsed.fullName).toBe("Grace Okoro");
+    expect(parsed.email).toBe("grace@example.com");
+    expect(parsed.cellName).toBe("Grace Fellowship Cell");
+
+    expect(
+      createRestrictedUserSchema.safeParse({
+        fullName: "Grace Okoro",
+        email: "grace@example.com",
+        phone: "",
+        password: "Temporary1",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      createRestrictedUserSchema.safeParse({
+        fullName: "Grace Okoro",
+        email: "grace@example.com",
+        phone: "",
+        password: "Temporary1",
+        cellName: "A",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createRestrictedUserSchema.safeParse({
+        fullName: "A",
+        email: "not-an-email",
+        phone: "",
+        password: "weak",
+      }).success,
+    ).toBe(false);
   });
 
   it("validates administrator updates", () => {

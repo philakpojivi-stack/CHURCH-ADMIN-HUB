@@ -11,6 +11,7 @@ export const AUDIT_MODULES = [
   "attendance",
   "auth",
   "baptism",
+  "cells",
   "documents",
   "evangelism",
   "foundation_school",

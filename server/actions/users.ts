@@ -6,7 +6,13 @@ import { zodToFieldErrors, type ActionResult } from "@/lib/action-result";
 import { getActionUser } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { createUserSchema, updateUserSchema } from "@/lib/validation/users";
+import {
+  createRestrictedUserSchema,
+  createUserSchema,
+  updateUserSchema,
+} from "@/lib/validation/users";
+
+const RESTRICTED_ROLE_NAME = "Cell Leader";
 
 export async function createUserAction(input: unknown): Promise<ActionResult> {
   const auth = await getActionUser("users.manage");
@@ -35,8 +41,8 @@ export async function createUserAction(input: unknown): Promise<ActionResult> {
   if (existing) {
     return {
       ok: false,
-      message: "An administrator with this email already exists.",
-      fieldErrors: { email: "An administrator with this email already exists." },
+      message: "A user account with this email already exists.",
+      fieldErrors: { email: "A user account with this email already exists." },
     };
   }
 
@@ -86,7 +92,7 @@ export async function createUserAction(input: unknown): Promise<ActionResult> {
     await cleanupAuthUser();
     return {
       ok: false,
-      message: `Could not create the administrator profile: ${profileError?.message ?? "unknown error"}`,
+      message: `Could not create the user profile: ${profileError?.message ?? "unknown error"}`,
     };
   }
 
@@ -108,7 +114,172 @@ export async function createUserAction(input: unknown): Promise<ActionResult> {
   }
 
   revalidatePath("/users");
-  return { ok: true, message: `${fullName} has been added as an administrator.` };
+  return { ok: true, message: `${fullName}'s user account has been created.` };
+}
+
+/**
+ * Provisions a restricted, non-administrator ministry account. The role is
+ * always assigned server-side as Cell Leader so this flow can never grant
+ * administrator privileges. An optional initial cell gives the Super
+ * Administrator a clear name to recognise the account in Cell Ministry.
+ */
+export async function createRestrictedUserAction(
+  input: unknown,
+): Promise<ActionResult<{ initialCellId?: string }>> {
+  const auth = await getActionUser("users.manage");
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = createRestrictedUserSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const { fullName, email, phone, password } = parsed.data;
+  const cellName = (parsed.data.cellName ?? "").trim();
+  const admin = createAdminClient();
+  const supabase = await createClient();
+
+  const { data: role, error: roleError } = await supabase
+    .from("roles")
+    .select("id")
+    .eq("role_name", RESTRICTED_ROLE_NAME)
+    .maybeSingle();
+
+  if (roleError || !role) {
+    return {
+      ok: false,
+      message:
+        "The restricted Cell Leader role is not available. Apply the latest database migration and try again.",
+    };
+  }
+
+  const { data: existing } = await admin
+    .from("users")
+    .select("id")
+    .eq("email", email)
+    .maybeSingle();
+
+  if (existing) {
+    return {
+      ok: false,
+      message: "A user account with this email already exists.",
+      fieldErrors: { email: "A user account with this email already exists." },
+    };
+  }
+
+  const { data: created, error: authError } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+  });
+
+  if (authError || !created.user) {
+    const isDuplicate =
+      authError?.status === 422 ||
+      /already|registered|exists/i.test(authError?.message ?? "");
+    const message = isDuplicate
+      ? "An account with this email already exists."
+      : (authError?.message ?? "Could not create the sign-in account.");
+    return {
+      ok: false,
+      message,
+      fieldErrors: isDuplicate ? { email: message } : undefined,
+    };
+  }
+
+  const cleanupAuthUser = async () => {
+    const { error } = await admin.auth.admin.deleteUser(created.user.id);
+    if (error) {
+      console.error("Failed to roll back auth user:", error.message);
+    }
+  };
+
+  const cleanupProfile = async (profileId: string) => {
+    await admin.from("users").delete().eq("id", profileId);
+    await cleanupAuthUser();
+  };
+
+  // Written with the signed-in Super Administrator's session so RLS applies
+  // and audit triggers capture the real actor.
+  const { data: profile, error: profileError } = await supabase
+    .from("users")
+    .insert({
+      auth_user_id: created.user.id,
+      full_name: fullName,
+      email,
+      phone: phone ? phone : null,
+      account_status: "active",
+    })
+    .select("id")
+    .single();
+
+  if (profileError || !profile) {
+    await cleanupAuthUser();
+    return {
+      ok: false,
+      message: `Could not create the user profile: ${profileError?.message ?? "unknown error"}`,
+    };
+  }
+
+  const { error: roleAssignError } = await supabase.from("user_roles").insert({
+    user_id: profile.id,
+    role_id: role.id,
+    assigned_by: auth.user.id,
+  });
+
+  if (roleAssignError) {
+    await cleanupProfile(profile.id as string);
+    return {
+      ok: false,
+      message: `Could not assign the restricted role: ${roleAssignError.message}`,
+    };
+  }
+
+  let initialCellId: string | undefined;
+  if (cellName) {
+    const { data: cell, error: cellError } = await supabase
+      .from("cells")
+      .insert({
+        name: cellName,
+        leader_user_id: profile.id,
+        created_by: auth.user.id,
+      })
+      .select("id")
+      .single();
+
+    if (cellError || !cell) {
+      await cleanupProfile(profile.id as string);
+      return {
+        ok: false,
+        message: `Could not create the initial cell: ${cellError?.message ?? "unknown error"}`,
+        fieldErrors:
+          cellError?.code === "23505"
+            ? { cellName: "This cell name is already in use for the account." }
+            : undefined,
+      };
+    }
+    initialCellId = cell.id as string;
+  }
+
+  revalidatePath("/users");
+  if (initialCellId) {
+    revalidatePath("/cell-ministry");
+    revalidatePath(`/cell-ministry/${initialCellId}`);
+    revalidatePath("/dashboard");
+  }
+
+  return {
+    ok: true,
+    message: initialCellId
+      ? `${fullName}'s non-admin account and “${cellName}” cell have been created.`
+      : `${fullName}'s non-admin account has been created.`,
+    data: initialCellId ? { initialCellId } : undefined,
+  };
 }
 
 export async function updateUserAction(input: unknown): Promise<ActionResult> {
@@ -137,7 +308,7 @@ export async function updateUserAction(input: unknown): Promise<ActionResult> {
     .maybeSingle();
 
   if (targetError || !target) {
-    return { ok: false, message: "That administrator account could not be found." };
+    return { ok: false, message: "That user account could not be found." };
   }
 
   const existingRoleIds = new Set(

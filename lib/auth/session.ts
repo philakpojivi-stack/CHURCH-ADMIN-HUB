@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-import { hasPermission } from "./permissions";
+import { hasAnyPermission, hasPermission } from "./permissions";
 import type { AccountStatus, AppRole, AppUser } from "./types";
 
 type RawPermission = { permission_key: string };
@@ -139,7 +139,7 @@ export async function requirePermission(permission: string): Promise<AppUser> {
  * message instead of redirecting so forms can display feedback.
  */
 export async function getActionUser(
-  permission: string,
+  permission: string | readonly string[],
 ): Promise<{ user: AppUser; error?: undefined } | { user?: undefined; error: string }> {
   const user = await getCurrentUser();
 
@@ -151,7 +151,12 @@ export async function getActionUser(
     return { error: "This account is suspended and cannot perform this action." };
   }
 
-  if (!hasPermission(user, permission)) {
+  const allowed =
+    typeof permission === "string"
+      ? hasPermission(user, permission)
+      : hasAnyPermission(user, permission);
+
+  if (!allowed) {
     return { error: "You do not have permission to perform this action." };
   }
 

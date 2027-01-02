@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Users,
+  UsersRound,
+} from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { NAV_ICONS } from "@/components/layout/nav-icons";
@@ -23,6 +28,7 @@ import type {
   AttendanceOverview,
   AttendanceSessionSummary,
 } from "@/lib/attendance-types";
+import { getAccessibleCells } from "@/lib/cells-data";
 import { formatDateLong, formatDateShort } from "@/lib/format";
 import { NAV_GROUPS, type NavItem } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -72,6 +78,28 @@ export default async function DashboardPage() {
       item.href !== "/dashboard" &&
       (!item.permission || hasPermission(user, item.permission)),
   );
+
+  const canViewCells =
+    hasPermission(user, "cells.view") || hasPermission(user, "cells.view_all");
+  const isCellOversight = hasPermission(user, "cells.view_all");
+  const cellRows = canViewCells ? await getAccessibleCells() : [];
+  const cellsGlance = canViewCells
+    ? {
+        cellCount: cellRows.length,
+        memberCount: cellRows.reduce((sum, cell) => sum + cell.memberCount, 0),
+        attendanceCount: cellRows.reduce(
+          (sum, cell) => sum + cell.attendanceCount,
+          0,
+        ),
+        latestAttendanceDate:
+          cellRows
+            .map((cell) => cell.lastAttendanceDate)
+            .filter((date): date is string => Boolean(date))
+            .sort()
+            .at(-1) ?? null,
+        cells: cellRows.slice(0, 5),
+      }
+    : null;
 
   let attendanceGlance: AttendanceGlance | null = null;
   if (hasPermission(user, "attendance.view")) {
@@ -155,6 +183,90 @@ export default async function DashboardPage() {
         title={`Welcome back, ${firstName}`}
         description={`${today} · Signed in as ${user.roles.map((role) => role.name).join(", ") || "Administrator"}.`}
       />
+
+      {cellsGlance ? (
+        <Card className="bg-white/80 shadow-sm">
+          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle className="text-base">
+                {isCellOversight
+                  ? "Cell Ministry at a glance"
+                  : "My cell at a glance"}
+              </CardTitle>
+              <CardDescription>
+                {isCellOversight
+                  ? "Members and attendance recorded by every cell leader for Sunday, Wednesday and special programmes."
+                  : "Your cell, members and attendance recorded for Sunday, Wednesday and special programmes."}
+              </CardDescription>
+            </div>
+            <Link
+              href="/cell-ministry"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-purple hover:underline"
+            >
+              {isCellOversight ? "Open cell ministry" : "Open my cell"}
+              <ArrowUpRight className="size-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg border border-border/70 bg-white p-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <UsersRound className="size-3.5" />
+                  Cells
+                </p>
+                <p className="mt-1 text-2xl font-semibold text-brand-charcoal">
+                  {cellsGlance.cellCount}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-white p-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <Users className="size-3.5" />
+                  Members
+                </p>
+                <p className="mt-1 text-2xl font-semibold text-brand-charcoal">
+                  {cellsGlance.memberCount}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-white p-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <CalendarDays className="size-3.5" />
+                  Attendance records
+                </p>
+                <p className="mt-1 text-2xl font-semibold text-brand-charcoal">
+                  {cellsGlance.attendanceCount}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border/70 bg-white p-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <CalendarDays className="size-3.5" />
+                  Latest attendance
+                </p>
+                <p className="mt-1 text-sm font-semibold text-brand-charcoal">
+                  {cellsGlance.latestAttendanceDate
+                    ? formatDateShort(cellsGlance.latestAttendanceDate)
+                    : "Not recorded yet"}
+                </p>
+              </div>
+            </div>
+            {cellsGlance.cells.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {cellsGlance.cells.map((cell) => (
+                  <Link
+                    key={cell.id}
+                    href={`/cell-ministry/${cell.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    {cell.name}
+                    <span className="text-muted-foreground">
+                      · {cell.memberCount} members
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {attendanceGlance ? (
         <Card className="bg-white/80 shadow-sm">

@@ -221,6 +221,9 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const currentTitle = findNavItem(pathname)?.title ?? "Workspace";
+  const canViewNotifications = navGroups.some((group) =>
+    group.items.some((item) => item.href === "/notifications"),
+  );
 
   return (
     <div className="min-h-screen bg-brand-soft">
@@ -266,11 +269,13 @@ export function AppShell({
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            <Button asChild variant="ghost" size="icon" aria-label="Notifications">
-              <Link href="/notifications">
-                <Bell className="size-4.5" />
-              </Link>
-            </Button>
+            {canViewNotifications ? (
+              <Button asChild variant="ghost" size="icon" aria-label="Notifications">
+                <Link href="/notifications">
+                  <Bell className="size-4.5" />
+                </Link>
+              </Button>
+            ) : null}
             <UserMenu user={user} />
           </div>
         </header>

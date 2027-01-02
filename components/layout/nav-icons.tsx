@@ -15,6 +15,7 @@ import {
   Sparkles,
   UserCog,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -24,6 +25,7 @@ export const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   dashboard: LayoutDashboard,
   administration: FileText,
   people: Users,
+  cells: UsersRound,
   attendance: ClipboardCheck,
   evangelism: Megaphone,
   baptism: Droplets,

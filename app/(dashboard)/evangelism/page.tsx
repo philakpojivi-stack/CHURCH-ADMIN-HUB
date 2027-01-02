@@ -79,7 +79,8 @@ export default async function EvangelismPage() {
       )
       .order("follow_up_date", { ascending: false })
       .limit(200),
-    hasPermission(user, "people.view")
+    hasPermission(user, "people.view") ||
+      hasPermission(user, "people.reference_view")
       ? supabase
           .from("persons")
           .select("id, first_name, last_name, phone")
@@ -223,6 +224,7 @@ export default async function EvangelismPage() {
         }}
         people={people}
         users={users}
+        canViewPeople={hasPermission(user, "people.view")}
         canManage={hasPermission(user, "evangelism.manage")}
         canAssignFollowUp={hasPermission(user, "evangelism.assign_followup")}
         todayIso={todayIso}

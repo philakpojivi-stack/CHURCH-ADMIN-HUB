@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PersonReference } from "@/components/people/person-reference";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -106,6 +106,7 @@ type Props = {
   records: BaptismRecordRow[];
   people: PersonOption[];
   users: UserOption[];
+  canViewPeople: boolean;
   canManage: boolean;
   canVerify: boolean;
   canComplete: boolean;
@@ -127,6 +128,7 @@ export function BaptismWorkspace({
   records,
   people,
   users,
+  canViewPeople,
   canManage,
   canVerify,
   canComplete,
@@ -366,12 +368,12 @@ export function BaptismWorkspace({
                   {filteredCandidates.map((c) => (
                     <TableRow key={c.id}>
                       <TableCell>
-                        <Link
-                          href={`/people/${c.personId}`}
-                          className="font-medium text-primary hover:underline"
+                        <PersonReference
+                          personId={c.personId}
+                          canViewPeople={canViewPeople}
                         >
                           {c.personName}
-                        </Link>
+                        </PersonReference>
                       </TableCell>
                       <TableCell>{formatDateShort(c.applicationDate)}</TableCell>
                       <TableCell>
@@ -515,12 +517,12 @@ export function BaptismWorkspace({
                     .map((r) => (
                       <TableRow key={r.id}>
                         <TableCell>
-                          <Link
-                            href={`/people/${r.personId}`}
-                            className="font-medium text-primary hover:underline"
+                          <PersonReference
+                            personId={r.personId}
+                            canViewPeople={canViewPeople}
                           >
                             {r.personName}
-                          </Link>
+                          </PersonReference>
                         </TableCell>
                         <TableCell>
                           <div>{r.sessionTitle}</div>
@@ -612,12 +614,12 @@ export function BaptismWorkspace({
                     .map((r) => (
                       <TableRow key={r.id}>
                         <TableCell>
-                          <Link
-                            href={`/people/${r.personId}`}
-                            className="font-medium text-primary hover:underline"
+                          <PersonReference
+                            personId={r.personId}
+                            canViewPeople={canViewPeople}
                           >
                             {r.personName}
-                          </Link>
+                          </PersonReference>
                         </TableCell>
                         <TableCell>{formatDateShort(r.baptismDate)}</TableCell>
                         <TableCell>{r.sessionTitle ?? "—"}</TableCell>

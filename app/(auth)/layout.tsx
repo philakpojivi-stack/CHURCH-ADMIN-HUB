@@ -44,7 +44,7 @@ export default function AuthLayout({
         </div>
 
         <p className="relative text-xs text-white/45">
-          Private application for authorised church administrators.
+          Private application for authorised church users.
         </p>
       </div>
 
@@ -57,7 +57,7 @@ export default function AuthLayout({
           {children}
           <p className="mt-10 flex items-start gap-2 border-t border-border/70 pt-4 text-xs leading-relaxed text-muted-foreground">
             <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand-gold" />
-            Authorised administrators only. Accounts are provisioned by a system
+            Authorised users only. Accounts are provisioned by a system
             administrator — there is no public sign-up.
           </p>
         </div>

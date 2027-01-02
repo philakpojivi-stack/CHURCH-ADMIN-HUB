@@ -380,6 +380,10 @@ export default async function PeoplePage({
       totalPages={totalPages}
       canCreate={hasPermission(currentUser, "people.create")}
       canManageCategories={hasPermission(currentUser, "people.manage_categories")}
+      canViewCells={
+        hasPermission(currentUser, "cells.view") ||
+        hasPermission(currentUser, "cells.view_all")
+      }
     />
   );
 }

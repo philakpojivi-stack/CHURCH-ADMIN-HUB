@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
-import { Loader2, Pencil, Plus, ShieldCheck } from "lucide-react";
+import { Loader2, Pencil, Plus, ShieldCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/layout/page-header";
@@ -33,12 +33,18 @@ import { formatDateTime, getInitials } from "@/lib/format";
 import type { AdminUserRow, RoleOption } from "@/lib/users-types";
 import { cn } from "@/lib/utils";
 import {
+  createRestrictedUserSchema,
   createUserSchema,
   updateUserSchema,
+  type CreateRestrictedUserInput,
   type CreateUserInput,
   type UpdateUserInput,
 } from "@/lib/validation/users";
-import { createUserAction, updateUserAction } from "@/server/actions/users";
+import {
+  createRestrictedUserAction,
+  createUserAction,
+  updateUserAction,
+} from "@/server/actions/users";
 
 const SELECT_CLASSES =
   "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60";
@@ -123,7 +129,7 @@ function CreateUserForm({
     startTransition(async () => {
       const result = await createUserAction(values);
       if (result.ok) {
-        toast.success(result.message ?? "Administrator added.");
+        toast.success(result.message ?? "User account created.");
         onSuccess();
         return;
       }
@@ -192,8 +198,8 @@ function CreateUserForm({
         />
         <FieldError message={form.formState.errors.password?.message} />
         <p className="text-xs text-muted-foreground">
-          Share this password securely. The administrator can change it later
-          using “Forgot password”.
+          Share this password securely. The account holder can change it later
+          from the account menu or using &ldquo;Forgot password&rdquo;.
         </p>
       </div>
 
@@ -215,6 +221,156 @@ function CreateUserForm({
             <ShieldCheck className="size-4" />
           )}
           {busy ? "Creating…" : "Create account"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
+  const [isPending, startTransition] = useTransition();
+  const form = useForm<CreateRestrictedUserInput>({
+    resolver: zodResolver(createRestrictedUserSchema),
+    defaultValues: {
+      fullName: "",
+      email: "",
+      phone: "",
+      password: "",
+      cellName: "",
+    },
+  });
+  const busy = isPending || form.formState.isSubmitting;
+
+  function onSubmit(values: CreateRestrictedUserInput) {
+    startTransition(async () => {
+      const result = await createRestrictedUserAction(values);
+      if (result.ok) {
+        toast.success(result.message ?? "Non-admin user account created.");
+        onSuccess();
+        return;
+      }
+      if (result.fieldErrors) {
+        const fields = [
+          "fullName",
+          "email",
+          "phone",
+          "password",
+          "cellName",
+        ] as const;
+        for (const [field, message] of Object.entries(result.fieldErrors)) {
+          if ((fields as readonly string[]).includes(field)) {
+            form.setError(field as (typeof fields)[number], { message });
+          }
+        }
+      }
+      toast.error(result.message);
+    });
+  }
+
+  return (
+    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <div className="rounded-lg border border-brand-purple/20 bg-brand-lavender/40 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+        <p className="font-medium text-foreground">Restricted ministry account</p>
+        <p className="mt-0.5">
+          This account is created with Cell Ministry (own cell), Evangelism,
+          Baptism and Foundation School only. It has no administrator
+          privileges, People, Attendance, User Management or Settings access.
+          As Super Administrator you can see the account and everything it
+          enters.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="restricted-full-name">Full name</Label>
+        <Input
+          id="restricted-full-name"
+          autoComplete="off"
+          placeholder="e.g. Grace Okoro"
+          aria-invalid={Boolean(form.formState.errors.fullName)}
+          {...form.register("fullName")}
+        />
+        <FieldError message={form.formState.errors.fullName?.message} />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="restricted-email">Email address</Label>
+          <Input
+            id="restricted-email"
+            type="email"
+            autoComplete="off"
+            placeholder="name@example.com"
+            aria-invalid={Boolean(form.formState.errors.email)}
+            {...form.register("email")}
+          />
+          <FieldError message={form.formState.errors.email?.message} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="restricted-phone">Phone (optional)</Label>
+          <Input
+            id="restricted-phone"
+            type="tel"
+            autoComplete="off"
+            placeholder="0801 234 5678"
+            aria-invalid={Boolean(form.formState.errors.phone)}
+            {...form.register("phone")}
+          />
+          <FieldError message={form.formState.errors.phone?.message} />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="restricted-cell-name">Cell name (optional)</Label>
+        <Input
+          id="restricted-cell-name"
+          autoComplete="off"
+          placeholder="e.g. Grace Fellowship Cell"
+          aria-invalid={Boolean(form.formState.errors.cellName)}
+          {...form.register("cellName")}
+        />
+        <FieldError message={form.formState.errors.cellName?.message} />
+        <p className="text-xs text-muted-foreground">
+          Gives the account a recognisable name for your oversight. This creates
+          the user&apos;s first cell straight away; they can add more cells after
+          signing in.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="restricted-password">Temporary password</Label>
+        <Input
+          id="restricted-password"
+          type="text"
+          autoComplete="off"
+          placeholder="At least 8 chars with upper, lower and number"
+          aria-invalid={Boolean(form.formState.errors.password)}
+          {...form.register("password")}
+        />
+        <FieldError message={form.formState.errors.password?.message} />
+        <p className="text-xs text-muted-foreground">
+          Share this password securely. The account holder can change it later
+          from the account menu or using &ldquo;Forgot password&rdquo;.
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Role</Label>
+        <div className="rounded-lg border border-border bg-muted/40 px-2.5 py-2 text-sm">
+          <span className="font-medium text-foreground">Cell Leader</span>
+          <span className="ml-2 text-xs text-muted-foreground">
+            Restricted ministry user
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+        <Button type="submit" disabled={busy} className="sm:min-w-44">
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <UserPlus className="size-4" />
+          )}
+          {busy ? "Creating…" : "Create non-admin user"}
         </Button>
       </div>
     </form>
@@ -251,7 +407,7 @@ function EditUserForm({
     startTransition(async () => {
       const result = await updateUserAction(values);
       if (result.ok) {
-        toast.success(result.message ?? "Administrator updated.");
+        toast.success(result.message ?? "User account updated.");
         onSuccess();
         return;
       }
@@ -375,6 +531,7 @@ export function UsersView({
 }) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = useState(false);
+  const [restrictedOpen, setRestrictedOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
 
   const activeCount = users.filter((user) => user.accountStatus === "active").length;
@@ -387,40 +544,69 @@ export function UsersView({
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="User Management"
-        description="Provision private administrator accounts, assign approved roles and manage access status. There is no public sign-up."
+        description="Provision private user accounts for administrators and ministry users, assign approved roles and manage access status. There is no public sign-up."
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{users.length}</span>{" "}
-          administrator{users.length === 1 ? "" : "s"} ·{" "}
+          user account{users.length === 1 ? "" : "s"} ·{" "}
           <span className="font-medium text-foreground">{activeCount}</span> active
         </p>
         {canManage ? (
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm">
-                <Plus className="size-4" />
-                Add administrator
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-              <DialogHeader>
-                <DialogTitle>Add administrator</DialogTitle>
-                <DialogDescription>
-                  Create a private account for an authorised administrator.
-                  The account is active immediately.
-                </DialogDescription>
-              </DialogHeader>
-              <CreateUserForm
-                roles={roles}
-                onSuccess={() => {
-                  setCreateOpen(false);
-                  refresh();
-                }}
-              />
-            </DialogContent>
-          </Dialog>
+          <div className="flex flex-wrap items-center gap-2">
+            <Dialog open={restrictedOpen} onOpenChange={setRestrictedOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" variant="outline">
+                  <UserPlus className="size-4" />
+                  Add non-admin user
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                <DialogHeader>
+                  <DialogTitle>Add non-admin user account</DialogTitle>
+                  <DialogDescription>
+                    Provision a restricted ministry user with Cell Ministry,
+                    Evangelism, Baptism and Foundation School access only. The
+                    account gets no administrator privileges and is active
+                    immediately.
+                  </DialogDescription>
+                </DialogHeader>
+                <CreateRestrictedUserForm
+                  onSuccess={() => {
+                    setRestrictedOpen(false);
+                    refresh();
+                  }}
+                />
+              </DialogContent>
+            </Dialog>
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm">
+                  <Plus className="size-4" />
+                  Add user account
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                <DialogHeader>
+                  <DialogTitle>Add user account</DialogTitle>
+                  <DialogDescription>
+                    Create a private account for an administrator or ministry user.
+                    Assign a role such as Cell Leader for restricted Cell Ministry,
+                    Evangelism, Baptism and Foundation School access. The account is
+                    active immediately.
+                  </DialogDescription>
+                </DialogHeader>
+                <CreateUserForm
+                  roles={roles}
+                  onSuccess={() => {
+                    setCreateOpen(false);
+                    refresh();
+                  }}
+                />
+              </DialogContent>
+            </Dialog>
+          </div>
         ) : null}
       </div>
 
@@ -430,7 +616,7 @@ export function UsersView({
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableHead className="pl-4">Administrator</TableHead>
+                  <TableHead className="pl-4">User</TableHead>
                   <TableHead>Roles</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last sign-in</TableHead>
@@ -441,7 +627,7 @@ export function UsersView({
                 {users.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
-                      No administrator accounts have been provisioned yet.
+                      No user accounts have been provisioned yet.
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -464,6 +650,18 @@ export function UsersView({
                             <p className="truncate text-xs text-muted-foreground">
                               {user.email}
                             </p>
+                            {user.cellNames.length > 0 ? (
+                              <div className="mt-1 flex flex-wrap items-center gap-1">
+                                {user.cellNames.map((name) => (
+                                  <span
+                                    key={name}
+                                    className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                                  >
+                                    Cell: {name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
                           </div>
                         </div>
                       </TableCell>
@@ -528,7 +726,7 @@ export function UsersView({
         {editingUser ? (
           <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
             <DialogHeader>
-              <DialogTitle>Edit administrator</DialogTitle>
+              <DialogTitle>Edit user account</DialogTitle>
               <DialogDescription>
                 Update profile details, roles or access status for {editingUser.fullName}.
               </DialogDescription>

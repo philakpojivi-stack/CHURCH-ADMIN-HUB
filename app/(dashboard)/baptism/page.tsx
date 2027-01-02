@@ -82,7 +82,8 @@ export default async function BaptismPage() {
       )
       .order("baptism_date", { ascending: false })
       .limit(300),
-    hasPermission(user, "people.view")
+    hasPermission(user, "people.view") ||
+      hasPermission(user, "people.reference_view")
       ? supabase
           .from("persons")
           .select("id, first_name, last_name, phone")
@@ -205,6 +206,7 @@ export default async function BaptismPage() {
         records={records}
         people={people}
         users={users}
+        canViewPeople={hasPermission(user, "people.view")}
         canManage={hasPermission(user, "baptism.manage")}
         canVerify={hasPermission(user, "baptism.verify")}
         canComplete={hasPermission(user, "baptism.complete")}

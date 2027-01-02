@@ -125,7 +125,8 @@ export default async function FoundationSchoolPage() {
       )
       .order("graduation_date", { ascending: false })
       .limit(300),
-    hasPermission(user, "people.view")
+    hasPermission(user, "people.view") ||
+      hasPermission(user, "people.reference_view")
       ? supabase
           .from("persons")
           .select("id, first_name, last_name, phone")
@@ -303,6 +304,7 @@ export default async function FoundationSchoolPage() {
         graduates={graduates}
         people={people}
         users={users}
+        canViewPeople={hasPermission(user, "people.view")}
         canManageClasses={hasPermission(
           user,
           "foundation_school.manage_classes",

@@ -17,7 +17,7 @@ export default function ForgotPasswordPage() {
           Forgot your password?
         </h2>
         <p className="text-sm text-muted-foreground">
-          Enter your administrator email address and we will send you a secure
+          Enter your account email address and we will send you a secure
           link to set a new password.
         </p>
       </div>

@@ -17,7 +17,7 @@ export default function ResetPasswordPage() {
           Set a new password
         </h2>
         <p className="text-sm text-muted-foreground">
-          Choose a strong password for your administrator account.
+          Choose a strong password for your account.
         </p>
       </div>
       <ResetPasswordForm />

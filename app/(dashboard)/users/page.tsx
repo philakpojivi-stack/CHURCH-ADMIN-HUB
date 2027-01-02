@@ -30,7 +30,7 @@ export default async function UsersPage() {
   const currentUser = await requirePermission("users.view");
   const supabase = await createClient();
 
-  const [usersResult, rolesResult] = await Promise.all([
+  const [usersResult, rolesResult, cellsResult] = await Promise.all([
     supabase
       .from("users")
       .select(
@@ -42,13 +42,30 @@ export default async function UsersPage() {
       .from("roles")
       .select("id, role_name, description")
       .order("role_name", { ascending: true }),
+    supabase
+      .from("cells")
+      .select("id, name, leader_user_id")
+      .order("name", { ascending: true }),
   ]);
 
   if (usersResult.error) {
-    console.error("Failed to load administrators:", usersResult.error.message);
+    console.error("Failed to load user accounts:", usersResult.error.message);
   }
   if (rolesResult.error) {
     console.error("Failed to load roles:", rolesResult.error.message);
+  }
+  if (cellsResult.error) {
+    console.error("Failed to load cell names for users:", cellsResult.error.message);
+  }
+
+  const cellNamesByUser = new Map<string, string[]>();
+  for (const row of (cellsResult.data ?? []) as {
+    name: string;
+    leader_user_id: string;
+  }[]) {
+    const current = cellNamesByUser.get(row.leader_user_id) ?? [];
+    current.push(row.name);
+    cellNamesByUser.set(row.leader_user_id, current);
   }
 
   const users: AdminUserRow[] = ((usersResult.data ?? []) as unknown as RawUser[]).map(
@@ -69,6 +86,7 @@ export default async function UsersPage() {
         lastLoginAt: row.last_login_at,
         createdAt: row.created_at,
         roles: roles.sort((a, b) => a.name.localeCompare(b.name)),
+        cellNames: cellNamesByUser.get(row.id) ?? [],
       };
     },
   );

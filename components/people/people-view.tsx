@@ -57,6 +57,7 @@ export function PeopleView({
   totalPages,
   canCreate,
   canManageCategories,
+  canViewCells,
 }: {
   people: PersonListItem[];
   categories: PersonCategory[];
@@ -69,6 +70,7 @@ export function PeopleView({
   totalPages: number;
   canCreate: boolean;
   canManageCategories: boolean;
+  canViewCells: boolean;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState(query);
@@ -123,6 +125,14 @@ export function PeopleView({
         description="The central people register for Christ Embassy Oreyo — one identity record per person, with categories, membership records and consent history."
         actions={
           <>
+            {canViewCells ? (
+              <Button asChild variant="outline">
+                <Link href="/cell-ministry">
+                  <Users className="size-4" />
+                  Cell Ministry
+                </Link>
+              </Button>
+            ) : null}
             {canManageCategories ? (
               <ManageCategoriesDialog categories={categories} />
             ) : null}

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PersonReference } from "@/components/people/person-reference";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -118,6 +118,7 @@ type Props = {
   graduates: FsGraduateRow[];
   people: PersonOption[];
   users: UserOption[];
+  canViewPeople: boolean;
   canManageClasses: boolean;
   canManageStudents: boolean;
   canRecordAttendance: boolean;
@@ -146,6 +147,7 @@ export function FoundationSchoolWorkspace({
   graduates,
   people,
   users,
+  canViewPeople,
   canManageClasses,
   canManageStudents,
   canRecordAttendance,
@@ -441,12 +443,12 @@ export function FoundationSchoolWorkspace({
                         {s.enrolmentNumber}
                       </TableCell>
                       <TableCell>
-                        <Link
-                          href={`/people/${s.personId}`}
-                          className="font-medium text-primary hover:underline"
+                        <PersonReference
+                          personId={s.personId}
+                          canViewPeople={canViewPeople}
                         >
                           {s.personName}
-                        </Link>
+                        </PersonReference>
                       </TableCell>
                       <TableCell>{s.className}</TableCell>
                       <TableCell>
@@ -717,12 +719,12 @@ export function FoundationSchoolWorkspace({
                     {completions.map((c) => (
                       <TableRow key={c.id}>
                         <TableCell>
-                          <Link
-                            href={`/people/${c.personId}`}
-                            className="font-medium text-primary hover:underline"
+                          <PersonReference
+                            personId={c.personId}
+                            canViewPeople={canViewPeople}
                           >
                             {c.studentName}
-                          </Link>
+                          </PersonReference>
                         </TableCell>
                         <TableCell>{c.className}</TableCell>
                         <TableCell>{formatDateShort(c.completionDate)}</TableCell>
@@ -810,12 +812,12 @@ export function FoundationSchoolWorkspace({
                     {graduates.map((g) => (
                       <TableRow key={g.id}>
                         <TableCell>
-                          <Link
-                            href={`/people/${g.personId}`}
-                            className="font-medium text-primary hover:underline"
+                          <PersonReference
+                            personId={g.personId}
+                            canViewPeople={canViewPeople}
                           >
                             {g.studentName}
-                          </Link>
+                          </PersonReference>
                         </TableCell>
                         <TableCell className="font-mono text-xs">
                           {g.enrolmentNumber}

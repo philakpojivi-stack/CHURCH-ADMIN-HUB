@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { PersonReference } from "@/components/people/person-reference";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -101,6 +101,7 @@ type Props = {
   stats: EvangelismOverviewStats;
   people: PersonOption[];
   users: UserOption[];
+  canViewPeople: boolean;
   canManage: boolean;
   canAssignFollowUp: boolean;
   todayIso: string;
@@ -121,6 +122,7 @@ export function EvangelismWorkspace({
   stats,
   people,
   users,
+  canViewPeople,
   canManage,
   canAssignFollowUp,
   todayIso,
@@ -324,12 +326,12 @@ export function EvangelismWorkspace({
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-3 py-2 text-sm"
                   >
                     <div>
-                      <Link
-                        href={`/people/${a.personId}`}
-                        className="font-medium text-primary hover:underline"
+                      <PersonReference
+                        personId={a.personId}
+                        canViewPeople={canViewPeople}
                       >
                         {a.personName}
-                      </Link>
+                      </PersonReference>
                       <span className="ml-2 text-xs text-muted-foreground">
                         Assigned to {a.assignedToName ?? "Unassigned"} · Due{" "}
                         {a.dueDate ? formatDateShort(a.dueDate) : "—"}
@@ -412,12 +414,12 @@ export function EvangelismWorkspace({
                       className="rounded-lg border border-border/70 px-3 py-2 text-sm"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <Link
-                          href={`/people/${r.personId}`}
-                          className="font-medium text-primary hover:underline"
+                        <PersonReference
+                          personId={r.personId}
+                          canViewPeople={canViewPeople}
                         >
                           {r.personName}
-                        </Link>
+                        </PersonReference>
                         <span className="text-xs text-muted-foreground">
                           {formatDateShort(r.followUpDate)} ·{" "}
                           {FOLLOW_UP_METHOD_LABELS[r.followUpMethod]}
@@ -588,12 +590,12 @@ export function EvangelismWorkspace({
                   {filteredContacts.map((c) => (
                     <TableRow key={c.id}>
                       <TableCell>
-                        <Link
-                          href={`/people/${c.personId}`}
-                          className="font-medium text-primary hover:underline"
+                        <PersonReference
+                          personId={c.personId}
+                          canViewPeople={canViewPeople}
                         >
                           {c.personName}
-                        </Link>
+                        </PersonReference>
                         {c.personPhone && (
                           <div className="text-xs text-muted-foreground">
                             {c.personPhone}
@@ -722,12 +724,12 @@ export function EvangelismWorkspace({
                         return (
                           <TableRow key={a.id}>
                             <TableCell>
-                              <Link
-                                href={`/people/${a.personId}`}
-                                className="font-medium text-primary hover:underline"
+                              <PersonReference
+                                personId={a.personId}
+                                canViewPeople={canViewPeople}
                               >
                                 {a.personName}
-                              </Link>
+                              </PersonReference>
                             </TableCell>
                             <TableCell>{a.assignedToName ?? "—"}</TableCell>
                             <TableCell>{formatDateShort(a.assignmentDate)}</TableCell>
@@ -825,12 +827,12 @@ export function EvangelismWorkspace({
                     {followUpRecords.map((r) => (
                       <TableRow key={r.id}>
                         <TableCell>
-                          <Link
-                            href={`/people/${r.personId}`}
-                            className="font-medium text-primary hover:underline"
+                          <PersonReference
+                            personId={r.personId}
+                            canViewPeople={canViewPeople}
                           >
                             {r.personName}
-                          </Link>
+                          </PersonReference>
                         </TableCell>
                         <TableCell>{formatDateShort(r.followUpDate)}</TableCell>
                         <TableCell>{FOLLOW_UP_METHOD_LABELS[r.followUpMethod]}</TableCell>

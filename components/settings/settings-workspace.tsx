@@ -287,7 +287,7 @@ export function SettingsWorkspace({
                 <WorkspaceLink
                   href="/users"
                   title="Users & roles"
-                  description="Provision administrators and assign roles."
+                  description="Provision administrators and ministry users, and assign roles."
                 />
                 <WorkspaceLink
                   href="/audit-logs"
