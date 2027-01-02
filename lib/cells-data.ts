@@ -59,6 +59,8 @@ type RawMemberProgress = {
   new_members_school_status: string;
   foundation_school_status: string;
   discipleship_class_status: string;
+  discipleship_schools_status: string;
+  discipleship_completed_at: string | null;
   baptism_status: string;
 };
 
@@ -73,7 +75,10 @@ type RawMinistryMemberProgress = {
   new_members_school_status: string;
   foundation_school_status: string;
   discipleship_class_status: string;
+  discipleship_schools_status: string;
   baptism_status: string;
+  discipleship_completed_at: string | null;
+  member_since: string;
   updated_at: string;
 };
 
@@ -81,7 +86,7 @@ const MEMBER_SELECT =
   "id, cell_id, person_id, full_name, phone, email, birthday, sex, category, occupation, notes, confirmed_at, verified_at, confirmed_by_user:users!cell_members_confirmed_by_fkey ( full_name ), verified_by_user:users!cell_members_verified_by_fkey ( full_name ), created_at";
 
 const MEMBER_PROGRESS_SELECT =
-  "member_id, cell_id, new_members_school_status, foundation_school_status, discipleship_class_status, baptism_status";
+  "member_id, cell_id, new_members_school_status, foundation_school_status, discipleship_class_status, discipleship_schools_status, discipleship_completed_at, baptism_status";
 
 type RawMemberAttendance = {
   cell_id: string;
@@ -144,6 +149,11 @@ function mapMember(
     discipleshipClassStatus:
       (progress?.discipleship_class_status as CellWorkflowStatus | undefined) ??
       "not_started",
+    discipleshipSchoolsStatus:
+      (progress?.discipleship_schools_status as
+        | CellWorkflowStatus
+        | undefined) ?? "not_started",
+    discipleshipCompletedAt: progress?.discipleship_completed_at ?? null,
     baptismStatus:
       (progress?.baptism_status as CellBaptismStatus | undefined) ??
       "not_baptised",
@@ -572,7 +582,11 @@ export async function getCellMinistryMemberProgress(): Promise<
       (row.foundation_school_status as CellWorkflowStatus) ?? "not_started",
     discipleshipClassStatus:
       (row.discipleship_class_status as CellWorkflowStatus) ?? "not_started",
+    discipleshipSchoolsStatus:
+      (row.discipleship_schools_status as CellWorkflowStatus) ?? "not_started",
+    discipleshipCompletedAt: row.discipleship_completed_at ?? null,
     baptismStatus: (row.baptism_status as CellBaptismStatus) ?? "not_baptised",
+    memberSince: row.member_since,
     updatedAt: row.updated_at,
   }));
 }

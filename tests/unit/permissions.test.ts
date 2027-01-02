@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canManageDiscipleshipClasses,
   canRegisterMinistryPerson,
   hasAllPermissions,
   hasAnyPermission,
   hasPermission,
+  hasRole,
+  isDiscipleshipSchoolManager,
 } from "@/lib/auth/permissions";
 
 const subject = { permissions: ["people.view", "people.create"] };
@@ -58,6 +61,53 @@ describe("permission helpers", () => {
     ).toBe(true);
     expect(
       canRegisterMinistryPerson(manager, { linkedToAccessibleCell: false }),
+    ).toBe(false);
+  });
+
+  it("recognises the Discipleship and Foundation School Manager role", () => {
+    const manager = {
+      roles: [{ id: "role-manager", name: "Discipleship and Foundation School Manager" }],
+      permissions: ["foundation_school.manage_classes"],
+    };
+    const supervisor = {
+      roles: [{ id: "role-admin", name: "General Administration Administrator" }],
+      permissions: ["foundation_school.manage_classes"],
+    };
+    const cellLeader = {
+      roles: [{ id: "role-leader", name: "Cell Leader" }],
+      permissions: ["foundation_school.view"],
+    };
+
+    expect(isDiscipleshipSchoolManager(manager)).toBe(true);
+    expect(isDiscipleshipSchoolManager(supervisor)).toBe(false);
+    expect(hasRole(cellLeader, "Cell Leader")).toBe(true);
+  });
+
+  it("reserves class and lesson management for the Discipleship School Manager", () => {
+    expect(
+      canManageDiscipleshipClasses({
+        roles: [
+          {
+            id: "role-manager",
+            name: "Discipleship and Foundation School Manager",
+          },
+        ],
+        permissions: ["foundation_school.manage_classes"],
+      }),
+    ).toBe(true);
+
+    expect(
+      canManageDiscipleshipClasses({
+        roles: [{ id: "role-admin", name: "General Administration Administrator" }],
+        permissions: ["foundation_school.manage_classes"],
+      }),
+    ).toBe(false);
+
+    expect(
+      canManageDiscipleshipClasses({
+        roles: [{ id: "role-leader", name: "Cell Leader" }],
+        permissions: ["foundation_school.view"],
+      }),
     ).toBe(false);
   });
 });

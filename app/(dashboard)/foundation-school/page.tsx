@@ -3,7 +3,12 @@ import type { Metadata } from "next";
 import { FoundationSchoolWorkspace } from "@/components/foundation-school/foundation-school-workspace";
 import { PageHeader } from "@/components/layout/page-header";
 import { getCellMinistryMemberProgress } from "@/lib/cells-data";
-import { hasPermission } from "@/lib/auth/permissions";
+import { SUPER_ADMIN_ROLE_NAME } from "@/lib/access";
+import {
+  canManageDiscipleshipClasses,
+  hasPermission,
+  hasRole,
+} from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import type { UserOption } from "@/lib/evangelism-types";
 import type {
@@ -66,6 +71,7 @@ export default async function DiscipleshipSchoolsPage() {
   const supabase = await createClient();
   const todayIso = new Date().toISOString().slice(0, 10);
   const canViewPeople = hasPermission(user, "people.view");
+  const isSuperAdmin = hasRole(user, SUPER_ADMIN_ROLE_NAME);
   const workspaceDefaults = await getWorkspaceDefaults(supabase);
 
   const [
@@ -338,10 +344,8 @@ export default async function DiscipleshipSchoolsPage() {
         users={users}
         cellMembers={cellMembers}
         canViewPeople={canViewPeople}
-        canManageClasses={hasPermission(
-          user,
-          "foundation_school.manage_classes",
-        )}
+        isSuperAdmin={isSuperAdmin}
+        canManageClasses={canManageDiscipleshipClasses(user)}
         canManageStudents={hasPermission(
           user,
           "foundation_school.manage_students",

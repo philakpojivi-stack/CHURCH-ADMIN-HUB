@@ -1,6 +1,9 @@
+import { DISCIPLESHIP_SCHOOL_MANAGER_ROLE_NAME } from "@/lib/access";
+
 import type { AppUser } from "./types";
 
 type PermissionSubject = Pick<AppUser, "permissions">;
+type RoleSubject = Pick<AppUser, "roles">;
 
 export function hasPermission(
   subject: PermissionSubject,
@@ -21,6 +24,27 @@ export function hasAllPermissions(
   permissions: readonly string[],
 ): boolean {
   return permissions.every((permission) => subject.permissions.includes(permission));
+}
+
+export function hasRole(subject: RoleSubject, roleName: string): boolean {
+  return subject.roles.some((role) => role.name === roleName);
+}
+
+export function isDiscipleshipSchoolManager(subject: RoleSubject): boolean {
+  return hasRole(subject, DISCIPLESHIP_SCHOOL_MANAGER_ROLE_NAME);
+}
+
+/**
+ * Creating and editing Discipleship School classes and lessons is reserved
+ * for the Discipleship and Foundation School Manager role.
+ */
+export function canManageDiscipleshipClasses(
+  subject: PermissionSubject & RoleSubject,
+): boolean {
+  return (
+    hasPermission(subject, "foundation_school.manage_classes") &&
+    isDiscipleshipSchoolManager(subject)
+  );
 }
 
 /**

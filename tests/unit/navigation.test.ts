@@ -43,9 +43,6 @@ describe("navigation model", () => {
       "baptism.view",
       "baptism.manage",
       "foundation_school.view",
-      "foundation_school.manage_students",
-      "foundation_school.manage_classes",
-      "foundation_school.record_attendance",
     ]);
     expect(titles).toEqual([
       "Dashboard",

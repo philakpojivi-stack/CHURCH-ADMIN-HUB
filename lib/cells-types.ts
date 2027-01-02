@@ -110,6 +110,8 @@ export type CellMember = {
   newMembersSchoolStatus: CellWorkflowStatus;
   foundationSchoolStatus: CellWorkflowStatus;
   discipleshipClassStatus: CellWorkflowStatus;
+  discipleshipSchoolsStatus: CellWorkflowStatus;
+  discipleshipCompletedAt: string | null;
   baptismStatus: CellBaptismStatus;
   attendancePresent: number;
   attendanceAbsent: number;
@@ -132,7 +134,10 @@ export type CellMinistryMemberProgress = {
   newMembersSchoolStatus: CellWorkflowStatus;
   foundationSchoolStatus: CellWorkflowStatus;
   discipleshipClassStatus: CellWorkflowStatus;
+  discipleshipSchoolsStatus: CellWorkflowStatus;
+  discipleshipCompletedAt: string | null;
   baptismStatus: CellBaptismStatus;
+  memberSince: string;
   updatedAt: string;
 };
 

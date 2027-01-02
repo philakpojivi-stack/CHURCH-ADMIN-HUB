@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
+  Eye,
   GraduationCap,
   Pencil,
   Plus,
@@ -112,6 +113,7 @@ type PersonOption = {
 
 type TabKey =
   | "overview"
+  | "backend"
   | "cell_members"
   | "classes"
   | "students"
@@ -132,6 +134,7 @@ type Props = {
   users: UserOption[];
   cellMembers: CellMinistryMemberProgress[];
   canViewPeople: boolean;
+  isSuperAdmin: boolean;
   canManageClasses: boolean;
   canManageStudents: boolean;
   canRecordAttendance: boolean;
@@ -160,6 +163,7 @@ function SchoolBadge({ school }: { school: DiscipleshipSchoolType }) {
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "overview", label: "Overview" },
+  { key: "backend", label: "Member Backend" },
   { key: "cell_members", label: "Cell Members" },
   { key: "classes", label: "Classes" },
   { key: "students", label: "Students" },
@@ -181,6 +185,7 @@ export function FoundationSchoolWorkspace({
   users,
   cellMembers,
   canViewPeople,
+  isSuperAdmin,
   canManageClasses,
   canManageStudents,
   canRecordAttendance,
@@ -212,6 +217,22 @@ export function FoundationSchoolWorkspace({
   const [assessOpen, setAssessOpen] = useState(false);
   const [compOpen, setCompOpen] = useState(false);
   const [gradOpen, setGradOpen] = useState(false);
+  const [backendStudent, setBackendStudent] = useState<FsStudentRow | null>(
+    null,
+  );
+
+  const visibleTabs = useMemo(
+    () =>
+      isSuperAdmin
+        ? TABS
+        : TABS.filter((item) => item.key !== "backend"),
+    [isSuperAdmin],
+  );
+  const isViewOnlyTracker =
+    !canManageClasses &&
+    !canManageStudents &&
+    !canRecordAttendance &&
+    !canVerifyCompletion;
 
   const needle = search.trim().toLowerCase();
 
@@ -350,6 +371,53 @@ export function FoundationSchoolWorkspace({
     return map;
   }, [attendance]);
 
+  const classLessonCounts = useMemo(() => {
+    const map = new Map<string, { total: number; completed: number }>();
+    for (const lesson of lessons) {
+      if (lesson.lessonStatus === "cancelled") continue;
+      const current = map.get(lesson.classId) ?? { total: 0, completed: 0 };
+      current.total += 1;
+      if (lesson.lessonStatus === "completed") current.completed += 1;
+      map.set(lesson.classId, current);
+    }
+    return map;
+  }, [lessons]);
+
+  const assessmentsByStudent = useMemo(() => {
+    const map = new Map<string, FsAssessmentRow[]>();
+    for (const assessment of assessments) {
+      const list = map.get(assessment.studentId) ?? [];
+      list.push(assessment);
+      map.set(assessment.studentId, list);
+    }
+    return map;
+  }, [assessments]);
+
+  const completionByStudent = useMemo(() => {
+    const map = new Map<string, FsCompletionRow>();
+    for (const completion of completions) {
+      map.set(completion.studentId, completion);
+    }
+    return map;
+  }, [completions]);
+
+  const graduateByStudent = useMemo(() => {
+    const map = new Map<string, FsGraduateRow>();
+    for (const graduate of graduates) {
+      map.set(graduate.studentId, graduate);
+    }
+    return map;
+  }, [graduates]);
+
+  const unenrolledCellMembers = useMemo(
+    () =>
+      filteredCellMembers.filter(
+        (member) =>
+          !member.personId || !studentsByPerson.has(member.personId),
+      ),
+    [filteredCellMembers, studentsByPerson],
+  );
+
   function handleVerifyCompletion(id: string, status: "verified" | "pending") {
     startTransition(async () => {
       const res = await verifyFsCompletionAction({
@@ -369,7 +437,7 @@ export function FoundationSchoolWorkspace({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3">
         <div className="flex flex-wrap gap-1.5">
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t.key}
               type="button"
@@ -443,10 +511,25 @@ export function FoundationSchoolWorkspace({
           <CheckCircle2 className="size-4" />
           <AlertTitle>Review and approval access</AlertTitle>
           <AlertDescription>
-            Your role reviews and verifies Discipleship Schools records. Cell
-            Leaders and the Discipleship &amp; Foundation School Manager enrol
-            Cell Ministry members for New Members School, Foundation School and
-            School of Discipleship.
+            Your role reviews and verifies Discipleship Schools records. The
+            Discipleship &amp; Foundation School Manager creates classes and
+            lessons and enrols Cell Ministry members for New Members School,
+            Foundation School and School of Discipleship. Super Administrators
+            can see every enrolled member&apos;s backend record and verify
+            completions.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {isViewOnlyTracker ? (
+        <Alert>
+          <CheckCircle2 className="size-4" />
+          <AlertTitle>View-only progress tracker</AlertTitle>
+          <AlertDescription>
+            Your role tracks member progress here and in Cell Ministry. Only
+            the Discipleship &amp; Foundation School Manager creates classes
+            and lessons, enrols students, records attendance and assessments,
+            and submits completions.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -574,6 +657,241 @@ export function FoundationSchoolWorkspace({
         </div>
       )}
 
+      {tab === "backend" && isSuperAdmin && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                Enrolled Members Backend
+              </CardTitle>
+              <CardDescription>
+                Full backend record for every Discipleship Schools enrolment,
+                newest first. Completions generated automatically when all
+                class lessons are completed and attended remain pending for
+                Super Administrator verification.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {filteredStudents.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  No enrolled students found.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>School</TableHead>
+                        <TableHead>Enrolment</TableHead>
+                        <TableHead>Member</TableHead>
+                        <TableHead>Class</TableHead>
+                        <TableHead>Lessons</TableHead>
+                        <TableHead>Assessments</TableHead>
+                        <TableHead>Student Status</TableHead>
+                        <TableHead>Completion</TableHead>
+                        <TableHead>Verification</TableHead>
+                        <TableHead>Graduate</TableHead>
+                        <TableHead className="text-right">Backend</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredStudents.map((s) => {
+                        const lessonCounts = classLessonCounts.get(s.classId) ?? {
+                          total: 0,
+                          completed: 0,
+                        };
+                        const presentLessons =
+                          attendanceCountByStudent.get(s.id) ?? 0;
+                        const completion = completionByStudent.get(s.id);
+                        const graduate = graduateByStudent.get(s.id);
+                        return (
+                          <TableRow key={s.id}>
+                            <TableCell>
+                              <SchoolBadge school={s.schoolType} />
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-mono text-xs">
+                                {s.enrolmentNumber}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {formatDateShort(s.enrolmentDate)}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <PersonReference
+                                personId={s.personId}
+                                canViewPeople={canViewPeople}
+                              >
+                                {s.personName}
+                              </PersonReference>
+                              {s.personPhone ? (
+                                <div className="text-xs text-muted-foreground">
+                                  {s.personPhone}
+                                </div>
+                              ) : null}
+                            </TableCell>
+                            <TableCell>{s.className}</TableCell>
+                            <TableCell className="text-xs">
+                              <div>{presentLessons} present</div>
+                              <div className="text-muted-foreground">
+                                {lessonCounts.completed}/{lessonCounts.total}{" "}
+                                lessons completed
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              {assessmentsByStudent.get(s.id)?.length ?? 0}
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  FS_STUDENT_STATUS_BADGE[s.studentStatus]
+                                }
+                              >
+                                {FS_STUDENT_STATUS_LABELS[s.studentStatus]}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              {FS_COMPLETION_STATE_LABELS[s.completionStatus]}
+                            </TableCell>
+                            <TableCell>
+                              {completion ? (
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    FS_VERIFICATION_BADGE[
+                                      completion.verificationStatus
+                                    ]
+                                  }
+                                >
+                                  {
+                                    FS_VERIFICATION_LABELS[
+                                      completion.verificationStatus
+                                    ]
+                                  }
+                                </Badge>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">
+                                  Not submitted
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {graduate
+                                ? FS_GRADUATION_STATUS_LABELS[
+                                    graduate.graduationStatus
+                                  ]
+                                : "—"}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setBackendStudent(s)}
+                              >
+                                <Eye className="mr-1 size-3.5" />
+                                View backend
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                Registered Members Not Yet Through Schools
+              </CardTitle>
+              <CardDescription>
+                Members registered in Cell Ministry who have not enrolled in
+                New Members School, Foundation School or School of
+                Discipleship yet. Their progress is tracked from registration
+                and updates automatically when school records are added.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {unenrolledCellMembers.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Every registered Cell Ministry member is enrolled in a
+                  Discipleship School.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Member</TableHead>
+                        <TableHead>Cell</TableHead>
+                        <TableHead>Registered</TableHead>
+                        <TableHead>New Members School</TableHead>
+                        <TableHead>Foundation School</TableHead>
+                        <TableHead>School of Discipleship</TableHead>
+                        <TableHead>Overall</TableHead>
+                        <TableHead>Baptism</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {unenrolledCellMembers.map((m) => (
+                        <TableRow key={m.memberId}>
+                          <TableCell>
+                            <PersonReference
+                              personId={m.personId ?? ""}
+                              canViewPeople={canViewPeople}
+                            >
+                              {m.fullName}
+                            </PersonReference>
+                            {m.phone ? (
+                              <div className="text-xs text-muted-foreground">
+                                {m.phone}
+                              </div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {m.cellName}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {formatDateShort(m.memberSince)}
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.newMembersSchoolStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.foundationSchoolStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.discipleshipClassStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.discipleshipSchoolsStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <BaptismStatusBadge status={m.baptismStatus} />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {tab === "cell_members" && (
         <Card>
           <CardHeader>
@@ -600,6 +918,7 @@ export function FoundationSchoolWorkspace({
                       <TableHead>New Members School</TableHead>
                       <TableHead>Foundation School</TableHead>
                       <TableHead>School of Discipleship</TableHead>
+                      <TableHead>Overall</TableHead>
                       <TableHead>Baptism</TableHead>
                       <TableHead>School Enrolments</TableHead>
                       {canManageStudents && (
@@ -643,6 +962,11 @@ export function FoundationSchoolWorkspace({
                           <TableCell>
                             <WorkflowStatusBadge
                               status={m.discipleshipClassStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.discipleshipSchoolsStatus}
                             />
                           </TableCell>
                           <TableCell>
@@ -1343,6 +1667,31 @@ export function FoundationSchoolWorkspace({
         todayIso={todayIso}
         onSaved={() => router.refresh()}
       />
+
+      {isSuperAdmin && backendStudent ? (
+        <BackendStudentDialog
+          key={backendStudent.id}
+          open
+          onOpenChange={(open) => {
+            if (!open) setBackendStudent(null);
+          }}
+          student={backendStudent}
+          fsClass={
+            classes.find((c) => c.id === backendStudent.classId) ?? null
+          }
+          lessonCounts={
+            classLessonCounts.get(backendStudent.classId) ?? {
+              total: 0,
+              completed: 0,
+            }
+          }
+          presentLessons={attendanceCountByStudent.get(backendStudent.id) ?? 0}
+          assessments={assessmentsByStudent.get(backendStudent.id) ?? []}
+          completion={completionByStudent.get(backendStudent.id) ?? null}
+          graduate={graduateByStudent.get(backendStudent.id) ?? null}
+          canViewPeople={canViewPeople}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1350,6 +1699,229 @@ export function FoundationSchoolWorkspace({
 // ---------------------------------------------------------------------------
 // Dialogs
 // ---------------------------------------------------------------------------
+
+function BackendStudentDialog({
+  open,
+  onOpenChange,
+  student,
+  fsClass,
+  lessonCounts,
+  presentLessons,
+  assessments,
+  completion,
+  graduate,
+  canViewPeople,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  student: FsStudentRow;
+  fsClass: FsClassRow | null;
+  lessonCounts: { total: number; completed: number };
+  presentLessons: number;
+  assessments: FsAssessmentRow[];
+  completion: FsCompletionRow | null;
+  graduate: FsGraduateRow | null;
+  canViewPeople: boolean;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Member backend record</DialogTitle>
+          <DialogDescription>
+            {student.personName} · {student.enrolmentNumber}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          <section className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">Member</div>
+              <div className="mt-1">
+                <PersonReference
+                  personId={student.personId}
+                  canViewPeople={canViewPeople}
+                >
+                  {student.personName}
+                </PersonReference>
+              </div>
+              {student.personPhone ? (
+                <div className="text-xs text-muted-foreground">
+                  {student.personPhone}
+                </div>
+              ) : null}
+            </div>
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">School</div>
+              <div className="mt-1">
+                <SchoolBadge school={student.schoolType} />
+              </div>
+            </div>
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">Enrolment</div>
+              <div className="mt-1 font-mono text-sm">
+                {student.enrolmentNumber}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {formatDateShort(student.enrolmentDate)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">Class</div>
+              <div className="mt-1 text-sm font-medium">
+                {student.className}
+              </div>
+              {fsClass ? (
+                <div className="text-xs text-muted-foreground">
+                  {fsClass.classLevel}
+                  {fsClass.facilitatorName
+                    ? ` · Facilitator: ${fsClass.facilitatorName}`
+                    : ""}
+                </div>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">Student status</div>
+              <div className="mt-1">
+                <Badge
+                  variant="outline"
+                  className={FS_STUDENT_STATUS_BADGE[student.studentStatus]}
+                >
+                  {FS_STUDENT_STATUS_LABELS[student.studentStatus]}
+                </Badge>
+              </div>
+            </div>
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">
+                Lesson progress
+              </div>
+              <div className="mt-1 text-sm font-medium">
+                {lessonCounts.completed}/{lessonCounts.total} lessons completed
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {presentLessons} present
+              </div>
+            </div>
+            <div className="rounded-lg border border-border/70 p-3">
+              <div className="text-xs text-muted-foreground">Completion</div>
+              <div className="mt-1 text-sm font-medium">
+                {FS_COMPLETION_STATE_LABELS[student.completionStatus]}
+              </div>
+              {completion ? (
+                <Badge
+                  variant="outline"
+                  className={
+                    FS_VERIFICATION_BADGE[completion.verificationStatus]
+                  }
+                >
+                  {FS_VERIFICATION_LABELS[completion.verificationStatus]}
+                </Badge>
+              ) : (
+                <div className="text-xs text-muted-foreground">
+                  No completion record
+                </div>
+              )}
+            </div>
+          </section>
+
+          {completion ? (
+            <section className="rounded-lg border border-border/70 p-3 text-sm">
+              <div className="text-xs text-muted-foreground">Completion record</div>
+              <div className="mt-1">
+                Date: {formatDateShort(completion.completionDate)} ·{" "}
+                {completion.completionStatus === "completed"
+                  ? "Completed"
+                  : "Incomplete"}
+              </div>
+              {completion.approvedByName ? (
+                <div className="text-xs text-muted-foreground">
+                  Verified by {completion.approvedByName}
+                  {completion.approvedAt
+                    ? ` on ${formatDateShort(completion.approvedAt)}`
+                    : ""}
+                </div>
+              ) : null}
+              {completion.remarks ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {completion.remarks}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {graduate ? (
+            <section className="rounded-lg border border-border/70 p-3 text-sm">
+              <div className="text-xs text-muted-foreground">Graduation</div>
+              <div className="mt-1">
+                {FS_GRADUATION_STATUS_LABELS[graduate.graduationStatus]} ·{" "}
+                {formatDateShort(graduate.graduationDate)}
+                {graduate.certificateReference
+                  ? ` · Certificate ${graduate.certificateReference}`
+                  : ""}
+              </div>
+            </section>
+          ) : null}
+
+          <section className="space-y-2">
+            <div className="text-sm font-semibold">
+              Assessments ({assessments.length})
+            </div>
+            {assessments.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                No assessments recorded for this member yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border/70">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Assessment</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Score</TableHead>
+                      <TableHead>Remarks</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {assessments.map((a) => (
+                      <TableRow key={a.id}>
+                        <TableCell className="text-sm">
+                          {a.assessmentName}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {formatDateShort(a.assessmentDate)}
+                        </TableCell>
+                        <TableCell className="text-sm">{a.score ?? "—"}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {a.remarks ?? "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </section>
+
+          {student.notes ? (
+            <section className="rounded-lg border border-border/70 p-3 text-sm">
+              <div className="text-xs text-muted-foreground">Notes</div>
+              <p className="mt-1">{student.notes}</p>
+            </section>
+          ) : null}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function ClassDialog({
   open,

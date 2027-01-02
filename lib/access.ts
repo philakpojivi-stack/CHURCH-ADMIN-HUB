@@ -1,4 +1,6 @@
 export const SUPER_ADMIN_ROLE_NAME = "Super Administrator";
+export const DISCIPLESHIP_SCHOOL_MANAGER_ROLE_NAME =
+  "Discipleship and Foundation School Manager";
 export const SYSTEM_CONFIGURE_PERMISSION = "system.configure";
 
 export const PERMISSION_MODULE_ORDER = [

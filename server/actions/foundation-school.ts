@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 
 import { zodToFieldErrors, type ActionResult } from "@/lib/action-result";
-import { hasPermission } from "@/lib/auth/permissions";
+import {
+  canManageDiscipleshipClasses,
+  hasPermission,
+} from "@/lib/auth/permissions";
 import { getActionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -38,6 +41,13 @@ export async function saveFsClassAction(
 ): Promise<ActionResult<{ id: string }>> {
   const auth = await getActionUser("foundation_school.manage_classes");
   if (!auth.user) return { ok: false, message: auth.error };
+  if (!canManageDiscipleshipClasses(auth.user)) {
+    return {
+      ok: false,
+      message:
+        "Only the Discipleship and Foundation School Manager can create or edit classes.",
+    };
+  }
 
   const parsed = fsClassSchema.safeParse(input);
   if (!parsed.success) {
@@ -158,6 +168,13 @@ export async function saveFsLessonAction(
 ): Promise<ActionResult<{ id: string }>> {
   const auth = await getActionUser("foundation_school.manage_classes");
   if (!auth.user) return { ok: false, message: auth.error };
+  if (!canManageDiscipleshipClasses(auth.user)) {
+    return {
+      ok: false,
+      message:
+        "Only the Discipleship and Foundation School Manager can create or edit lessons.",
+    };
+  }
 
   const parsed = fsLessonSchema.safeParse(input);
   if (!parsed.success) {

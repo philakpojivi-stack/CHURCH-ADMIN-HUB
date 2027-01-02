@@ -314,6 +314,7 @@ export function CellDetailView({
                   <TableHead>New Members School</TableHead>
                   <TableHead>Foundation School</TableHead>
                   <TableHead>School of Discipleship</TableHead>
+                  <TableHead>All Schools</TableHead>
                   <TableHead>Baptism</TableHead>
                   <TableHead>Attendance</TableHead>
                   <TableHead>Birthday</TableHead>
@@ -331,7 +332,7 @@ export function CellDetailView({
                 {members.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={showActions ? 15 : 14}
+                      colSpan={showActions ? 16 : 15}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
                       <Users className="mx-auto mb-2 size-6 text-muted-foreground/60" />
@@ -363,6 +364,11 @@ export function CellDetailView({
                       <TableCell>
                         <WorkflowStatusBadge
                           status={member.discipleshipClassStatus}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <WorkflowStatusBadge
+                          status={member.discipleshipSchoolsStatus}
                         />
                       </TableCell>
                       <TableCell>

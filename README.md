@@ -41,10 +41,12 @@ Built from the approved Development Blueprint and Implementation Plan. The appli
 - **Reports** (`/reports`): permission-scoped standard reports, saved report definitions, CSV exports (permission-gated) and print/PDF via the browser.
 - **AI Assistant** (`/ai-assistant`): permission-aware natural-language queries over allow-listed reporting tools/RPCs, verified facts with source traceability, optional OpenAI synthesis using aggregated non-PII facts only, deterministic fallback without an API key, and human-approved draft reports (`reports.generate` required for approval).
 
-### Stage 5 - Loveworld Foundation School
+### Stage 5 - Discipleship Schools (formerly Loveworld Foundation School)
 
-- **Foundation School (`/foundation-school`)**: tabbed workspace for overview, classes, students, lessons, attendance, assessments and completions/graduates.
-- Database-generated enrolment numbers (`FS-YYYY-####`), unique person/class enrolment, unique student/lesson attendance, permission-gated completion verification and graduate records.
+- **Discipleship Schools (`/foundation-school`)**: tabbed workspace for Overview, Member Backend, Cell Members, Classes, Students, Lessons, Attendance, Assessments and Completions & Graduates across **New Members School**, **Foundation School** and **School of Discipleship**.
+- **Role ownership:** only the **Discipleship and Foundation School Manager** can create or edit classes and lessons, enrol students, record attendance/assessments and submit completions. **Cell Leaders** are view-only progress trackers (no New class, New lesson, enrolment, attendance or progress editing). **Super Administrators** see the full backend record for every enrolled member plus registered Cell Ministry members not yet enrolled, and verify or unverify completions and graduate records.
+- **Automatic completion:** when every non-cancelled lesson in a class is completed and the student is marked present for each, the student is automatically marked complete and a completion record is generated for Super Administrator verification. Cell Ministry member progress derives from school records, including an overall three-school status, and newly registered members begin tracked at `not_started`.
+- Database-generated enrolment numbers (`FS-YYYY-####`), unique person/class enrolment, unique student/lesson attendance, permission-gated completion verification and graduate records. Migration `0026` adds manager-only class/lesson RLS, view-only Cell Leader grants, automatic completion triggers, overall member progress and the extended Cell Ministry progress RPC.
 
 ### Stage 4 - Evangelism and Baptism
 

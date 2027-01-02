@@ -309,6 +309,14 @@ export function CellsView({
                                   </div>
                                   <div className="flex items-center gap-1.5">
                                     <span className="w-24 text-[11px] text-muted-foreground">
+                                      All schools
+                                    </span>
+                                    <WorkflowStatusBadge
+                                      status={member.discipleshipSchoolsStatus}
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-24 text-[11px] text-muted-foreground">
                                       Baptism
                                     </span>
                                     <BaptismStatusBadge
