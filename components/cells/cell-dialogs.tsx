@@ -19,9 +19,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  CELL_MEMBER_CATEGORY_OPTIONS,
+  CELL_MEMBER_SEX_OPTIONS,
   CELL_SERVICE_TYPE_OPTIONS,
   type CellAttendanceRecord,
   type CellMember,
+  type CellMemberCategory,
+  type CellMemberSex,
   type CellServiceType,
   type CellSummary,
 } from "@/lib/cells-types";
@@ -277,6 +281,10 @@ function AddMemberDialogForm({
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [birthday, setBirthday] = useState("");
+  const [sex, setSex] = useState<CellMemberSex | "">("");
+  const [category, setCategory] = useState<CellMemberCategory | "">("");
+  const [occupation, setOccupation] = useState("");
   const [notes, setNotes] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -291,6 +299,10 @@ function AddMemberDialogForm({
         fullName,
         phone,
         email,
+        birthday,
+        sex,
+        category,
+        occupation,
         notes,
       });
       if (!result.ok) {
@@ -310,11 +322,12 @@ function AddMemberDialogForm({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add cell member</DialogTitle>
           <DialogDescription>
-            Add a person to this cell&apos;s member list.
+            Add a person to this cell&apos;s member list with their personal and
+            contact details.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -329,6 +342,73 @@ function AddMemberDialogForm({
               aria-invalid={Boolean(fieldErrors.fullName)}
             />
             <FieldError message={fieldErrors.fullName} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="member-birthday">Birthday (optional)</Label>
+              <Input
+                id="member-birthday"
+                type="date"
+                value={birthday}
+                onChange={(event) => setBirthday(event.target.value)}
+                aria-invalid={Boolean(fieldErrors.birthday)}
+              />
+              <FieldError message={fieldErrors.birthday} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="member-sex">Sex (optional)</Label>
+              <select
+                id="member-sex"
+                value={sex}
+                onChange={(event) =>
+                  setSex(event.target.value as CellMemberSex | "")
+                }
+                className={NATIVE_SELECT_CLASSES}
+                aria-invalid={Boolean(fieldErrors.sex)}
+              >
+                <option value="">Select sex</option>
+                {CELL_MEMBER_SEX_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.sex} />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="member-category">Category (optional)</Label>
+              <select
+                id="member-category"
+                value={category}
+                onChange={(event) =>
+                  setCategory(event.target.value as CellMemberCategory | "")
+                }
+                className={NATIVE_SELECT_CLASSES}
+                aria-invalid={Boolean(fieldErrors.category)}
+              >
+                <option value="">Select category</option>
+                {CELL_MEMBER_CATEGORY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.category} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="member-occupation">Occupation (optional)</Label>
+              <Input
+                id="member-occupation"
+                value={occupation}
+                onChange={(event) => setOccupation(event.target.value)}
+                placeholder="e.g. Teacher, Trader, Student"
+                autoComplete="off"
+                aria-invalid={Boolean(fieldErrors.occupation)}
+              />
+              <FieldError message={fieldErrors.occupation} />
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -428,6 +508,12 @@ function EditMemberDialogForm({
   const [fullName, setFullName] = useState(member.fullName);
   const [phone, setPhone] = useState(member.phone ?? "");
   const [email, setEmail] = useState(member.email ?? "");
+  const [birthday, setBirthday] = useState(member.birthday ?? "");
+  const [sex, setSex] = useState<CellMemberSex | "">(member.sex ?? "");
+  const [category, setCategory] = useState<CellMemberCategory | "">(
+    member.category ?? "",
+  );
+  const [occupation, setOccupation] = useState(member.occupation ?? "");
   const [notes, setNotes] = useState(member.notes ?? "");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -444,6 +530,10 @@ function EditMemberDialogForm({
         fullName,
         phone,
         email,
+        birthday,
+        sex,
+        category,
+        occupation,
         notes,
       });
       if (!result.ok) {
@@ -463,11 +553,11 @@ function EditMemberDialogForm({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit cell member</DialogTitle>
           <DialogDescription>
-            Update this member&apos;s contact details and notes.
+            Update this member&apos;s personal, contact and occupation details.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -481,6 +571,73 @@ function EditMemberDialogForm({
               aria-invalid={Boolean(fieldErrors.fullName)}
             />
             <FieldError message={fieldErrors.fullName} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-member-birthday">Birthday (optional)</Label>
+              <Input
+                id="edit-member-birthday"
+                type="date"
+                value={birthday}
+                onChange={(event) => setBirthday(event.target.value)}
+                aria-invalid={Boolean(fieldErrors.birthday)}
+              />
+              <FieldError message={fieldErrors.birthday} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-member-sex">Sex (optional)</Label>
+              <select
+                id="edit-member-sex"
+                value={sex}
+                onChange={(event) =>
+                  setSex(event.target.value as CellMemberSex | "")
+                }
+                className={NATIVE_SELECT_CLASSES}
+                aria-invalid={Boolean(fieldErrors.sex)}
+              >
+                <option value="">Select sex</option>
+                {CELL_MEMBER_SEX_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.sex} />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-member-category">Category (optional)</Label>
+              <select
+                id="edit-member-category"
+                value={category}
+                onChange={(event) =>
+                  setCategory(event.target.value as CellMemberCategory | "")
+                }
+                className={NATIVE_SELECT_CLASSES}
+                aria-invalid={Boolean(fieldErrors.category)}
+              >
+                <option value="">Select category</option>
+                {CELL_MEMBER_CATEGORY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <FieldError message={fieldErrors.category} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-member-occupation">Occupation (optional)</Label>
+              <Input
+                id="edit-member-occupation"
+                value={occupation}
+                onChange={(event) => setOccupation(event.target.value)}
+                placeholder="e.g. Teacher, Trader, Student"
+                autoComplete="off"
+                aria-invalid={Boolean(fieldErrors.occupation)}
+              />
+              <FieldError message={fieldErrors.occupation} />
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">

@@ -5,6 +5,8 @@ import type {
   CellAttendanceRecord,
   CellDetail,
   CellMember,
+  CellMemberCategory,
+  CellMemberSex,
   CellServiceType,
   CellSummary,
 } from "@/lib/cells-types";
@@ -29,6 +31,10 @@ type RawMember = {
   full_name: string;
   phone: string | null;
   email: string | null;
+  birthday: string | null;
+  sex: string | null;
+  category: string | null;
+  occupation: string | null;
   notes: string | null;
   created_at: string;
 };
@@ -81,6 +87,10 @@ function mapMember(row: RawMember): CellMember {
     fullName: row.full_name,
     phone: row.phone,
     email: row.email,
+    birthday: row.birthday,
+    sex: (row.sex as CellMemberSex | null) ?? null,
+    category: (row.category as CellMemberCategory | null) ?? null,
+    occupation: row.occupation,
     notes: row.notes,
     createdAt: row.created_at,
   };
@@ -188,7 +198,9 @@ export async function getAccessibleCellDetails(): Promise<CellDetail[]> {
   const [membersResult, attendanceResult] = await Promise.all([
     supabase
       .from("cell_members")
-      .select("id, cell_id, full_name, phone, email, notes, created_at")
+      .select(
+        "id, cell_id, full_name, phone, email, birthday, sex, category, occupation, notes, created_at",
+      )
       .in("cell_id", cellIds)
       .order("created_at", { ascending: true }),
     supabase
@@ -259,7 +271,9 @@ export async function getCellDetail(cellId: string): Promise<CellDetail | null> 
   const [membersResult, attendanceResult] = await Promise.all([
     supabase
       .from("cell_members")
-      .select("id, cell_id, full_name, phone, email, notes, created_at")
+      .select(
+        "id, cell_id, full_name, phone, email, birthday, sex, category, occupation, notes, created_at",
+      )
       .eq("cell_id", cellId)
       .order("created_at", { ascending: true }),
     supabase

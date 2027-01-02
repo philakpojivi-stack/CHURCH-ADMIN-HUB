@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { cellServiceTypeLabel } from "@/lib/cells-types";
+import {
+  cellMemberCategoryLabel,
+  cellMemberSexLabel,
+  cellServiceTypeLabel,
+} from "@/lib/cells-types";
 import {
   addCellMemberSchema,
   createCellSchema,
@@ -35,6 +39,51 @@ describe("cell validation", () => {
     expect(addCellMemberSchema.safeParse({ ...base, fullName: "" }).success).toBe(false);
   });
 
+  it("validates birthday, sex, category and occupation for cell members", () => {
+    const base = { cellId, fullName: "John Adeyemi" };
+
+    const parsed = addCellMemberSchema.parse({
+      ...base,
+      birthday: "1990-05-14",
+      sex: "male",
+      category: "youth",
+      occupation: "  Teacher  ",
+    });
+    expect(parsed.birthday).toBe("1990-05-14");
+    expect(parsed.sex).toBe("male");
+    expect(parsed.category).toBe("youth");
+    expect(parsed.occupation).toBe("Teacher");
+
+    for (const category of ["children", "teen", "youth", "adult"]) {
+      expect(
+        addCellMemberSchema.safeParse({ ...base, category }).success,
+      ).toBe(true);
+    }
+
+    expect(
+      addCellMemberSchema.safeParse({ ...base, birthday: "", sex: "", category: "" })
+        .success,
+    ).toBe(true);
+    expect(addCellMemberSchema.safeParse({ ...base, category: "senior" }).success).toBe(
+      false,
+    );
+    expect(
+      addCellMemberSchema.safeParse({ ...base, birthday: "14/05/1990" }).success,
+    ).toBe(false);
+    expect(
+      addCellMemberSchema.safeParse({ ...base, birthday: "1899-12-31" }).success,
+    ).toBe(false);
+    expect(
+      addCellMemberSchema.safeParse({ ...base, birthday: "2999-01-01" }).success,
+    ).toBe(false);
+    expect(addCellMemberSchema.safeParse({ ...base, sex: "other" }).success).toBe(
+      false,
+    );
+    expect(
+      addCellMemberSchema.safeParse({ ...base, occupation: "x".repeat(121) }).success,
+    ).toBe(false);
+  });
+
   it("validates cell member edits and requires matching references", () => {
     const memberId = "22222222-2222-4222-8222-222222222222";
     const parsed = updateCellMemberSchema.safeParse({
@@ -43,12 +92,20 @@ describe("cell validation", () => {
       fullName: "  Grace Okafor  ",
       phone: "",
       email: "Grace@Example.com",
+      birthday: "1988-03-02",
+      sex: "female",
+      category: "adult",
+      occupation: "  Nurse  ",
       notes: "  New address  ",
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.fullName).toBe("Grace Okafor");
       expect(parsed.data.notes).toBe("New address");
+      expect(parsed.data.birthday).toBe("1988-03-02");
+      expect(parsed.data.sex).toBe("female");
+      expect(parsed.data.category).toBe("adult");
+      expect(parsed.data.occupation).toBe("Nurse");
     }
     expect(
       updateCellMemberSchema.safeParse({
@@ -116,5 +173,17 @@ describe("cell validation", () => {
     expect(cellServiceTypeLabel("sunday_service")).toBe("Sunday Service");
     expect(cellServiceTypeLabel("wednesday_service")).toBe("Wednesday Service");
     expect(cellServiceTypeLabel("special_programme")).toBe("Special Programme");
+  });
+
+  it("labels member sex and category and falls back when unset", () => {
+    expect(cellMemberSexLabel("male")).toBe("Male");
+    expect(cellMemberSexLabel("female")).toBe("Female");
+    expect(cellMemberSexLabel(null)).toBe("—");
+    expect(cellMemberSexLabel(undefined)).toBe("—");
+    expect(cellMemberCategoryLabel("children")).toBe("Children");
+    expect(cellMemberCategoryLabel("teen")).toBe("Teen");
+    expect(cellMemberCategoryLabel("youth")).toBe("Youth");
+    expect(cellMemberCategoryLabel("adult")).toBe("Adult");
+    expect(cellMemberCategoryLabel(null)).toBe("—");
   });
 });

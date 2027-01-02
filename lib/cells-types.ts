@@ -20,6 +20,51 @@ export function cellServiceTypeLabel(value: string): string {
   return match?.label ?? "Service";
 }
 
+export const CELL_MEMBER_SEX_VALUES = ["male", "female"] as const;
+
+export type CellMemberSex = (typeof CELL_MEMBER_SEX_VALUES)[number];
+
+export const CELL_MEMBER_SEX_OPTIONS: {
+  value: CellMemberSex;
+  label: string;
+}[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+];
+
+export function cellMemberSexLabel(value: string | null | undefined): string {
+  const match = CELL_MEMBER_SEX_OPTIONS.find((option) => option.value === value);
+  return match?.label ?? "—";
+}
+
+export const CELL_MEMBER_CATEGORY_VALUES = [
+  "children",
+  "teen",
+  "youth",
+  "adult",
+] as const;
+
+export type CellMemberCategory = (typeof CELL_MEMBER_CATEGORY_VALUES)[number];
+
+export const CELL_MEMBER_CATEGORY_OPTIONS: {
+  value: CellMemberCategory;
+  label: string;
+}[] = [
+  { value: "children", label: "Children" },
+  { value: "teen", label: "Teen" },
+  { value: "youth", label: "Youth" },
+  { value: "adult", label: "Adult" },
+];
+
+export function cellMemberCategoryLabel(
+  value: string | null | undefined,
+): string {
+  const match = CELL_MEMBER_CATEGORY_OPTIONS.find(
+    (option) => option.value === value,
+  );
+  return match?.label ?? "—";
+}
+
 export type CellSummary = {
   id: string;
   name: string;
@@ -39,6 +84,10 @@ export type CellMember = {
   fullName: string;
   phone: string | null;
   email: string | null;
+  birthday: string | null;
+  sex: CellMemberSex | null;
+  category: CellMemberCategory | null;
+  occupation: string | null;
   notes: string | null;
   createdAt: string;
 };

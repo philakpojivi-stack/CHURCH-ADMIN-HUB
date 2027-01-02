@@ -40,6 +40,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  cellMemberCategoryLabel,
+  cellMemberSexLabel,
   cellServiceTypeLabel,
   type CellAttendanceRecord,
   type CellMember,
@@ -221,8 +223,8 @@ export function CellDetailView({
           <div className="space-y-1">
             <CardTitle className="text-base">Cell members</CardTitle>
             <CardDescription>
-              People in this cell. Add members with their contact details so the
-              cell leader and Super Administrator can follow up.
+              People in this cell. Add members with their personal and contact
+              details so the cell leader and Super Administrator can follow up.
             </CardDescription>
           </div>
           {canManage ? (
@@ -238,6 +240,10 @@ export function CellDetailView({
               <TableHeader>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
                   <TableHead className="pl-4">Member</TableHead>
+                  <TableHead>Sex</TableHead>
+                  <TableHead>Category</TableHead>
+                  <TableHead>Birthday</TableHead>
+                  <TableHead>Occupation</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Notes</TableHead>
                   <TableHead>Added</TableHead>
@@ -250,7 +256,7 @@ export function CellDetailView({
                 {members.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canManage ? 5 : 4}
+                      colSpan={canManage ? 9 : 8}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
                       <Users className="mx-auto mb-2 size-6 text-muted-foreground/60" />
@@ -262,6 +268,18 @@ export function CellDetailView({
                     <TableRow key={member.id} className="align-top">
                       <TableCell className="pl-4 text-sm font-medium text-foreground">
                         {member.fullName}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {cellMemberSexLabel(member.sex)}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {cellMemberCategoryLabel(member.category)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        {formatDateShort(member.birthday)}
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {member.occupation ?? "—"}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {member.phone ? <p>{member.phone}</p> : null}

@@ -1,7 +1,18 @@
 import { z } from "zod";
 
-import { dateOnlySchema, optionalEmailSchema, optionalPhoneSchema, optionalTrimmedString } from "./common";
-import { CELL_SERVICE_TYPE_VALUES } from "@/lib/cells-types";
+import {
+  dateOnlySchema,
+  isValidDateOnly,
+  optionalEmailSchema,
+  optionalPhoneSchema,
+  optionalTrimmedString,
+  todayDateOnly,
+} from "./common";
+import {
+  CELL_MEMBER_CATEGORY_VALUES,
+  CELL_MEMBER_SEX_VALUES,
+  CELL_SERVICE_TYPE_VALUES,
+} from "@/lib/cells-types";
 
 const countSchema = z
   .number("Enter a whole number.")
@@ -14,6 +25,50 @@ const cellNameSchema = z
   .trim()
   .min(2, "Enter a cell name of at least 2 characters.")
   .max(120, "Cell name is too long.");
+
+const birthdaySchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => value === "" || isValidDateOnly(value),
+    "Enter a valid birthday.",
+  )
+  .refine(
+    (value) => value === "" || value >= "1900-01-01",
+    "Birthday must be on or after 1 January 1900.",
+  )
+  .refine(
+    (value) => value === "" || value <= todayDateOnly(),
+    "Birthday cannot be in the future.",
+  )
+  .optional();
+
+const memberSexSchema = z
+  .enum(CELL_MEMBER_SEX_VALUES)
+  .optional()
+  .or(z.literal(""));
+
+const memberCategorySchema = z
+  .enum(CELL_MEMBER_CATEGORY_VALUES)
+  .optional()
+  .or(z.literal(""));
+
+const occupationSchema = optionalTrimmedString(120, "Occupation is too long.");
+
+const cellMemberDetailsShape = {
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter the member's full name.")
+    .max(120, "Name is too long."),
+  phone: optionalPhoneSchema,
+  email: optionalEmailSchema,
+  birthday: birthdaySchema,
+  sex: memberSexSchema,
+  category: memberCategorySchema,
+  occupation: occupationSchema,
+  notes: optionalTrimmedString(500, "Notes are too long."),
+};
 
 export const createCellSchema = z.object({
   name: cellNameSchema,
@@ -28,27 +83,13 @@ export const updateCellSchema = z.object({
 
 export const addCellMemberSchema = z.object({
   cellId: z.string().uuid("Invalid cell reference."),
-  fullName: z
-    .string()
-    .trim()
-    .min(2, "Enter the member's full name.")
-    .max(120, "Name is too long."),
-  phone: optionalPhoneSchema,
-  email: optionalEmailSchema,
-  notes: optionalTrimmedString(500, "Notes are too long."),
+  ...cellMemberDetailsShape,
 });
 
 export const updateCellMemberSchema = z.object({
   cellId: z.string().uuid("Invalid cell reference."),
   memberId: z.string().uuid("Invalid cell member reference."),
-  fullName: z
-    .string()
-    .trim()
-    .min(2, "Enter the member's full name.")
-    .max(120, "Name is too long."),
-  phone: optionalPhoneSchema,
-  email: optionalEmailSchema,
-  notes: optionalTrimmedString(500, "Notes are too long."),
+  ...cellMemberDetailsShape,
 });
 
 export const removeCellMemberSchema = z.object({

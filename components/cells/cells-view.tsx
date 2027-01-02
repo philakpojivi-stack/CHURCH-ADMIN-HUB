@@ -30,7 +30,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cellServiceTypeLabel, type CellDetail } from "@/lib/cells-types";
+import {
+  cellMemberCategoryLabel,
+  cellMemberSexLabel,
+  cellServiceTypeLabel,
+  type CellDetail,
+} from "@/lib/cells-types";
 import { formatDateShort } from "@/lib/format";
 
 export function CellsView({
@@ -247,6 +252,10 @@ export function CellsView({
                         <TableHeader>
                           <TableRow className="bg-muted/50 hover:bg-muted/50">
                             <TableHead className="pl-4">Member</TableHead>
+                            <TableHead>Sex</TableHead>
+                            <TableHead>Category</TableHead>
+                            <TableHead>Birthday</TableHead>
+                            <TableHead>Occupation</TableHead>
                             <TableHead>Phone</TableHead>
                             <TableHead>Email</TableHead>
                             <TableHead>Notes</TableHead>
@@ -258,6 +267,18 @@ export function CellsView({
                             <TableRow key={member.id}>
                               <TableCell className="pl-4 text-sm font-medium text-foreground">
                                 {member.fullName}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {cellMemberSexLabel(member.sex)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {cellMemberCategoryLabel(member.category)}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                                {formatDateShort(member.birthday)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {member.occupation ?? "—"}
                               </TableCell>
                               <TableCell className="text-sm text-muted-foreground">
                                 {member.phone ?? "—"}

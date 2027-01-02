@@ -150,6 +150,10 @@ export async function addCellMemberAction(input: unknown): Promise<ActionResult>
     full_name: data.fullName,
     phone: clean(data.phone),
     email: clean(data.email),
+    birthday: clean(data.birthday),
+    sex: clean(data.sex),
+    category: clean(data.category),
+    occupation: clean(data.occupation),
     notes: clean(data.notes),
     added_by: auth.user.id,
   });
@@ -186,6 +190,10 @@ export async function updateCellMemberAction(input: unknown): Promise<ActionResu
       full_name: data.fullName,
       phone: clean(data.phone),
       email: clean(data.email),
+      birthday: clean(data.birthday),
+      sex: clean(data.sex),
+      category: clean(data.category),
+      occupation: clean(data.occupation),
       notes: clean(data.notes),
     })
     .eq("id", data.memberId)
