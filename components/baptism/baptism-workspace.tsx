@@ -190,6 +190,28 @@ export function BaptismWorkspace({
     [candidates],
   );
 
+  const cellMemberPersonIds = useMemo(
+    () =>
+      new Set(
+        cellMembers
+          .map((m) => m.personId)
+          .filter((personId): personId is string => Boolean(personId)),
+      ),
+    [cellMembers],
+  );
+
+  const manageableCandidates = useMemo(
+    () =>
+      canViewPeople
+        ? candidates
+        : candidates.filter((c) => cellMemberPersonIds.has(c.personId)),
+    [canViewPeople, candidates, cellMemberPersonIds],
+  );
+
+  function canEditCandidate(personId: string): boolean {
+    return canManage && (canViewPeople || cellMemberPersonIds.has(personId));
+  }
+
   const upcomingSessions = useMemo(
     () =>
       sessions.filter(
@@ -295,6 +317,18 @@ export function BaptismWorkspace({
           )}
         </div>
       </div>
+
+      {!canManage && (canVerify || canComplete) ? (
+        <Alert>
+          <ShieldCheck className="size-4" />
+          <AlertTitle>Review and approval access</AlertTitle>
+          <AlertDescription>
+            Your role reviews and approves Baptism records. Cell Leaders and the
+            Discipleship &amp; Foundation School Manager register Cell Ministry
+            members for Baptism.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       {tab === "overview" && (
         <div className="space-y-6">
@@ -555,7 +589,7 @@ export function BaptismWorkspace({
                       <TableCell className="max-w-xs truncate text-muted-foreground">
                         {c.notes ?? "—"}
                       </TableCell>
-                      {canManage && (
+                      {canEditCandidate(c.personId) && (
                         <TableCell>
                           <Button
                             variant="ghost"
@@ -864,7 +898,7 @@ export function BaptismWorkspace({
         key={registrationOpen ? "open-reg" : "closed-reg"}
         open={registrationOpen}
         onOpenChange={setRegistrationOpen}
-        candidates={candidates}
+        candidates={manageableCandidates}
         sessions={sessions}
         onSaved={() => router.refresh()}
       />

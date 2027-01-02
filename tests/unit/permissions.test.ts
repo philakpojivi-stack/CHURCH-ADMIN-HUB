@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canRegisterMinistryPerson,
   hasAllPermissions,
   hasAnyPermission,
   hasPermission,
@@ -29,5 +30,34 @@ describe("permission helpers", () => {
   it("treats empty permission sets consistently", () => {
     expect(hasAnyPermission(subject, [])).toBe(false);
     expect(hasAllPermissions(subject, [])).toBe(true);
+  });
+
+  it("scopes ministry registration to accessible cell members without people.view", () => {
+    expect(
+      canRegisterMinistryPerson(subject, { linkedToAccessibleCell: false }),
+    ).toBe(true);
+
+    const cellLeader = { permissions: ["cells.view", "baptism.manage"] };
+    expect(
+      canRegisterMinistryPerson(cellLeader, { linkedToAccessibleCell: true }),
+    ).toBe(true);
+    expect(
+      canRegisterMinistryPerson(cellLeader, { linkedToAccessibleCell: false }),
+    ).toBe(false);
+
+    const manager = {
+      permissions: [
+        "cells.view",
+        "cells.view_all",
+        "baptism.manage",
+        "foundation_school.manage_students",
+      ],
+    };
+    expect(
+      canRegisterMinistryPerson(manager, { linkedToAccessibleCell: true }),
+    ).toBe(true);
+    expect(
+      canRegisterMinistryPerson(manager, { linkedToAccessibleCell: false }),
+    ).toBe(false);
   });
 });

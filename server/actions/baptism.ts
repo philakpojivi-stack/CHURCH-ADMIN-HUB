@@ -6,6 +6,10 @@ import { zodToFieldErrors, type ActionResult } from "@/lib/action-result";
 import { getActionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import {
+  MINISTRY_REGISTRATION_SCOPE_ERROR,
+  canRegisterMinistryPerson,
+} from "@/server/ministry-registration";
+import {
   baptismCandidateSchema,
   baptismRecordSchema,
   baptismRegistrationSchema,
@@ -42,6 +46,11 @@ export async function saveBaptismCandidateAction(
 
   const data = parsed.data;
   const supabase = await createClient();
+  if (
+    !(await canRegisterMinistryPerson(supabase, auth.user, data.personId))
+  ) {
+    return { ok: false, message: MINISTRY_REGISTRATION_SCOPE_ERROR };
+  }
   const payload = {
     person_id: data.personId,
     application_date: data.applicationDate,
@@ -162,6 +171,29 @@ export async function saveBaptismRegistrationAction(
     }
     revalidateBaptism();
     return { ok: true, message: "Registration updated.", data: { id: data.id } };
+  }
+
+  const { data: candidate, error: candidateError } = await supabase
+    .from("baptism_candidates")
+    .select("person_id")
+    .eq("id", data.candidateId)
+    .maybeSingle();
+
+  if (candidateError || !candidate) {
+    return {
+      ok: false,
+      message: "That baptism candidate could not be found.",
+    };
+  }
+
+  if (
+    !(await canRegisterMinistryPerson(
+      supabase,
+      auth.user,
+      candidate.person_id,
+    ))
+  ) {
+    return { ok: false, message: MINISTRY_REGISTRATION_SCOPE_ERROR };
   }
 
   const { data: created, error } = await supabase

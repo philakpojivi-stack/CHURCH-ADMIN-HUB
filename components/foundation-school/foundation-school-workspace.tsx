@@ -20,6 +20,7 @@ import {
   WorkflowStatusBadge,
 } from "@/components/cells/member-progress-badges";
 import { PersonReference } from "@/components/people/person-reference";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -220,6 +221,22 @@ export function FoundationSchoolWorkspace({
     return map;
   }, [students]);
 
+  const cellMemberPersonIds = useMemo(
+    () =>
+      new Set(
+        cellMembers
+          .map((m) => m.personId)
+          .filter((personId): personId is string => Boolean(personId)),
+      ),
+    [cellMembers],
+  );
+
+  function canEditStudent(personId: string): boolean {
+    return (
+      canManageStudents && (canViewPeople || cellMemberPersonIds.has(personId))
+    );
+  }
+
   const attendanceCountByStudent = useMemo(() => {
     const map = new Map<string, number>();
     for (const a of attendance) {
@@ -317,6 +334,18 @@ export function FoundationSchoolWorkspace({
           )}
         </div>
       </div>
+
+      {!canManageStudents && canVerifyCompletion ? (
+        <Alert>
+          <CheckCircle2 className="size-4" />
+          <AlertTitle>Review and approval access</AlertTitle>
+          <AlertDescription>
+            Your role reviews and verifies Foundation School records. Cell
+            Leaders and the Discipleship &amp; Foundation School Manager enrol
+            Cell Ministry members for Foundation School.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       {tab === "overview" && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -640,7 +669,7 @@ export function FoundationSchoolWorkspace({
                       <TableCell>
                         {FS_COMPLETION_STATE_LABELS[s.completionStatus]}
                       </TableCell>
-                      {canManageStudents && (
+                      {canEditStudent(s.personId) && (
                         <TableCell>
                           <Button
                             variant="ghost"
@@ -861,7 +890,7 @@ export function FoundationSchoolWorkspace({
                   <code>foundation_school.verify_completion</code>.
                 </CardDescription>
               </div>
-              {(canManageStudents || canVerifyCompletion) && (
+              {canManageStudents && (
                 <Button
                   size="sm"
                   variant="outline"

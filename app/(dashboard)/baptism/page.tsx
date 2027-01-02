@@ -46,6 +46,7 @@ export default async function BaptismPage() {
   const user = await requirePermission("baptism.view");
   const supabase = await createClient();
   const todayIso = new Date().toISOString().slice(0, 10);
+  const canViewPeople = hasPermission(user, "people.view");
 
   const [
     candidatesRes,
@@ -84,8 +85,7 @@ export default async function BaptismPage() {
       )
       .order("baptism_date", { ascending: false })
       .limit(300),
-    hasPermission(user, "people.view") ||
-      hasPermission(user, "people.reference_view")
+    canViewPeople
       ? supabase
           .from("persons")
           .select("id, first_name, last_name, phone")
@@ -184,11 +184,28 @@ export default async function BaptismPage() {
     };
   });
 
-  const people = (peopleRes.data ?? []).map((p) => ({
-    id: p.id,
-    fullName: `${p.first_name} ${p.last_name}`.trim(),
-    phone: p.phone,
-  }));
+  // Administrators with People access can pick any active person. Restricted
+  // ministry users (Cell Leaders, Discipleship & Foundation School Manager)
+  // register only from their visible Cell Ministry members.
+  const people = canViewPeople
+    ? (peopleRes.data ?? []).map((p) => ({
+        id: p.id,
+        fullName: `${p.first_name} ${p.last_name}`.trim(),
+        phone: p.phone,
+      }))
+    : cellMembers
+        .flatMap((m) =>
+          m.personId
+            ? [
+                {
+                  id: m.personId,
+                  fullName: m.fullName,
+                  phone: m.phone,
+                },
+              ]
+            : [],
+        )
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
   const users: UserOption[] = (usersRes.data ?? []).map((u) => ({
     id: u.id,
@@ -210,7 +227,7 @@ export default async function BaptismPage() {
         people={people}
         users={users}
         cellMembers={cellMembers}
-        canViewPeople={hasPermission(user, "people.view")}
+        canViewPeople={canViewPeople}
         canManage={hasPermission(user, "baptism.manage")}
         canVerify={hasPermission(user, "baptism.verify")}
         canComplete={hasPermission(user, "baptism.complete")}

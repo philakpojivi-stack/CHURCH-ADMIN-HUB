@@ -64,6 +64,7 @@ export default async function FoundationSchoolPage() {
   const user = await requirePermission("foundation_school.view");
   const supabase = await createClient();
   const todayIso = new Date().toISOString().slice(0, 10);
+  const canViewPeople = hasPermission(user, "people.view");
   const workspaceDefaults = await getWorkspaceDefaults(supabase);
 
   const [
@@ -127,8 +128,7 @@ export default async function FoundationSchoolPage() {
       )
       .order("graduation_date", { ascending: false })
       .limit(300),
-    hasPermission(user, "people.view") ||
-      hasPermission(user, "people.reference_view")
+    canViewPeople
       ? supabase
           .from("persons")
           .select("id, first_name, last_name, phone")
@@ -279,11 +279,28 @@ export default async function FoundationSchoolPage() {
     };
   });
 
-  const people = (peopleRes.data ?? []).map((p) => ({
-    id: p.id,
-    fullName: `${p.first_name} ${p.last_name}`.trim(),
-    phone: p.phone,
-  }));
+  // Administrators with People access can pick any active person. Restricted
+  // ministry users (Cell Leaders, Discipleship & Foundation School Manager)
+  // enrol only from their visible Cell Ministry members.
+  const people = canViewPeople
+    ? (peopleRes.data ?? []).map((p) => ({
+        id: p.id,
+        fullName: `${p.first_name} ${p.last_name}`.trim(),
+        phone: p.phone,
+      }))
+    : cellMembers
+        .flatMap((m) =>
+          m.personId
+            ? [
+                {
+                  id: m.personId,
+                  fullName: m.fullName,
+                  phone: m.phone,
+                },
+              ]
+            : [],
+        )
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
   const users: UserOption[] = (usersRes.data ?? []).map((u) => ({
     id: u.id,
@@ -308,7 +325,7 @@ export default async function FoundationSchoolPage() {
         people={people}
         users={users}
         cellMembers={cellMembers}
-        canViewPeople={hasPermission(user, "people.view")}
+        canViewPeople={canViewPeople}
         canManageClasses={hasPermission(
           user,
           "foundation_school.manage_classes",

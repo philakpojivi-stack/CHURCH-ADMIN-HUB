@@ -7,6 +7,10 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { getActionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import {
+  MINISTRY_REGISTRATION_SCOPE_ERROR,
+  canRegisterMinistryPerson,
+} from "@/server/ministry-registration";
+import {
   fsAssessmentSchema,
   fsAttendanceSchema,
   fsClassSchema,
@@ -98,6 +102,12 @@ export async function saveFsStudentAction(
 
   const data = parsed.data;
   const supabase = await createClient();
+
+  if (
+    !(await canRegisterMinistryPerson(supabase, auth.user, data.personId))
+  ) {
+    return { ok: false, message: MINISTRY_REGISTRATION_SCOPE_ERROR };
+  }
 
   if (data.id) {
     const { error } = await supabase
@@ -279,18 +289,8 @@ export async function recordFsAssessmentAction(
 export async function recordFsCompletionAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
-  const auth = await getActionUser("foundation_school.view");
+  const auth = await getActionUser("foundation_school.manage_students");
   if (!auth.user) return { ok: false, message: auth.error };
-
-  const allowed =
-    hasPermission(auth.user, "foundation_school.manage_students") ||
-    hasPermission(auth.user, "foundation_school.verify_completion");
-  if (!allowed) {
-    return {
-      ok: false,
-      message: "You do not have permission to record completions.",
-    };
-  }
 
   const parsed = fsCompletionSchema.safeParse(input);
   if (!parsed.success) {
