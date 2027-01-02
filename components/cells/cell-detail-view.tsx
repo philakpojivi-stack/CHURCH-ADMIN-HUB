@@ -716,6 +716,7 @@ export function CellDetailView({
           <EditMemberDialog
             cellId={cell.id}
             member={editingMember}
+            canEditProgress={canEditProgress}
             open={editingMember !== null}
             onOpenChange={(open) => {
               if (!open) setEditingMember(null);

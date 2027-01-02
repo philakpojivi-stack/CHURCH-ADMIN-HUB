@@ -88,6 +88,9 @@ export const updateCellMemberSchema = z.object({
   cellId: z.string().uuid("Invalid cell reference."),
   memberId: z.string().uuid("Invalid cell member reference."),
   ...cellMemberDetailsShape,
+  newMembersSchoolCompleted: z.boolean().optional(),
+  foundationSchoolCompleted: z.boolean().optional(),
+  discipleshipSchoolCompleted: z.boolean().optional(),
 });
 
 export const removeCellMemberSchema = z.object({

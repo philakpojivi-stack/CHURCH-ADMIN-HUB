@@ -6,6 +6,7 @@ import { Loader2, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -482,11 +483,13 @@ function AddMemberDialogForm({
 export function EditMemberDialog({
   cellId,
   member,
+  canEditProgress,
   open,
   onOpenChange,
 }: {
   cellId: string;
   member: CellMember | null;
+  canEditProgress: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -495,6 +498,7 @@ export function EditMemberDialog({
     <EditMemberDialogForm
       cellId={cellId}
       member={member}
+      canEditProgress={canEditProgress}
       onOpenChange={onOpenChange}
     />
   );
@@ -503,10 +507,12 @@ export function EditMemberDialog({
 function EditMemberDialogForm({
   cellId,
   member,
+  canEditProgress,
   onOpenChange,
 }: {
   cellId: string;
   member: CellMember;
+  canEditProgress: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
@@ -520,6 +526,14 @@ function EditMemberDialogForm({
   );
   const [occupation, setOccupation] = useState(member.occupation ?? "");
   const [notes, setNotes] = useState(member.notes ?? "");
+  const [newMembersSchoolCompleted, setNewMembersSchoolCompleted] = useState(
+    member.newMembersSchoolStatus === "completed",
+  );
+  const [foundationSchoolCompleted, setFoundationSchoolCompleted] = useState(
+    member.foundationSchoolStatus === "completed",
+  );
+  const [discipleshipSchoolCompleted, setDiscipleshipSchoolCompleted] =
+    useState(member.discipleshipClassStatus === "completed");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -540,6 +554,13 @@ function EditMemberDialogForm({
         category,
         occupation,
         notes,
+        ...(canEditProgress
+          ? {
+              newMembersSchoolCompleted,
+              foundationSchoolCompleted,
+              discipleshipSchoolCompleted,
+            }
+          : {}),
       });
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
@@ -562,7 +583,8 @@ function EditMemberDialogForm({
         <DialogHeader>
           <DialogTitle>Edit cell member</DialogTitle>
           <DialogDescription>
-            Update this member&apos;s personal, contact and occupation details.
+            Update this member&apos;s personal and contact details, and tick the
+            schools they have completed.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -683,6 +705,65 @@ function EditMemberDialogForm({
             />
             <FieldError message={fieldErrors.notes} />
           </div>
+          {canEditProgress ? (
+            <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Schools completed
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Tick each school this member has gone through.
+                </p>
+              </div>
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="edit-member-new-members-school"
+                    checked={newMembersSchoolCompleted}
+                    onCheckedChange={(value) =>
+                      setNewMembersSchoolCompleted(value === true)
+                    }
+                  />
+                  <Label
+                    htmlFor="edit-member-new-members-school"
+                    className="font-normal"
+                  >
+                    New Members School
+                  </Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="edit-member-foundation-school"
+                    checked={foundationSchoolCompleted}
+                    onCheckedChange={(value) =>
+                      setFoundationSchoolCompleted(value === true)
+                    }
+                  />
+                  <Label
+                    htmlFor="edit-member-foundation-school"
+                    className="font-normal"
+                  >
+                    Foundation School
+                  </Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="edit-member-discipleship-school"
+                    checked={discipleshipSchoolCompleted}
+                    onCheckedChange={(value) =>
+                      setDiscipleshipSchoolCompleted(value === true)
+                    }
+                  />
+                  <Label
+                    htmlFor="edit-member-discipleship-school"
+                    className="font-normal"
+                  >
+                    School of Discipleship
+                  </Label>
+                </div>
+              </div>
+            </div>
+          ) : null}
           <DialogFooter>
             <Button
               type="button"

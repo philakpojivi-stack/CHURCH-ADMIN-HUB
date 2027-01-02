@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { zodToFieldErrors, type ActionResult } from "@/lib/action-result";
+import { hasPermission } from "@/lib/auth/permissions";
 import { getActionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -208,6 +209,16 @@ export async function addCellMemberAction(input: unknown): Promise<ActionResult>
   return { ok: true, message: `${data.fullName} added to the cell.` };
 }
 
+function nextSchoolStatus(
+  current: string | null | undefined,
+  completed: boolean | undefined,
+): string {
+  const existing = current ?? "not_started";
+  if (completed === undefined) return existing;
+  if (completed) return "completed";
+  return existing === "completed" ? "not_started" : existing;
+}
+
 export async function updateCellMemberAction(input: unknown): Promise<ActionResult> {
   const auth = await getActionUser(CELL_REGISTER_MEMBER_PERMISSION);
   if (!auth.user) return { ok: false, message: auth.error };
@@ -222,7 +233,48 @@ export async function updateCellMemberAction(input: unknown): Promise<ActionResu
   }
 
   const data = parsed.data;
+  const hasSchoolFlags =
+    data.newMembersSchoolCompleted !== undefined ||
+    data.foundationSchoolCompleted !== undefined ||
+    data.discipleshipSchoolCompleted !== undefined;
+
+  if (hasSchoolFlags && !hasPermission(auth.user, CELL_PROGRESS_PERMISSION)) {
+    return {
+      ok: false,
+      message: "You do not have permission to update school completion.",
+    };
+  }
+
   const supabase = await createClient();
+
+  let progress:
+    | {
+        new_members_school_status: string;
+        foundation_school_status: string;
+        discipleship_class_status: string;
+        baptism_status: string;
+      }
+    | null = null;
+
+  if (hasSchoolFlags) {
+    const { data: progressRow, error: progressError } = await supabase
+      .from("cell_member_progress")
+      .select(
+        "new_members_school_status, foundation_school_status, discipleship_class_status, baptism_status",
+      )
+      .eq("member_id", data.memberId)
+      .eq("cell_id", data.cellId)
+      .maybeSingle();
+
+    if (progressError) {
+      return {
+        ok: false,
+        message: `Could not load member school progress: ${friendlyDbError(progressError.message, "unknown error")}`,
+      };
+    }
+    progress = progressRow ?? null;
+  }
+
   const { data: updated, error } = await supabase
     .from("cell_members")
     .update({
@@ -252,6 +304,42 @@ export async function updateCellMemberAction(input: unknown): Promise<ActionResu
       ok: false,
       message: "That member could not be found or you cannot update them.",
     };
+  }
+
+  if (hasSchoolFlags) {
+    const { error: progressError } = await supabase
+      .from("cell_member_progress")
+      .upsert(
+        {
+          member_id: data.memberId,
+          cell_id: data.cellId,
+          new_members_school_status: nextSchoolStatus(
+            progress?.new_members_school_status,
+            data.newMembersSchoolCompleted,
+          ),
+          foundation_school_status: nextSchoolStatus(
+            progress?.foundation_school_status,
+            data.foundationSchoolCompleted,
+          ),
+          discipleship_class_status: nextSchoolStatus(
+            progress?.discipleship_class_status,
+            data.discipleshipSchoolCompleted,
+          ),
+          baptism_status: progress?.baptism_status ?? "not_baptised",
+          updated_by: auth.user.id,
+        },
+        { onConflict: "member_id" },
+      );
+
+    if (progressError) {
+      return {
+        ok: false,
+        message: `Member details were updated, but school completion could not be saved: ${friendlyDbError(progressError.message, "unknown error")}`,
+      };
+    }
+
+    revalidateCells(data.cellId);
+    return { ok: true, message: "Member details and school completion updated." };
   }
 
   revalidateCells(data.cellId);

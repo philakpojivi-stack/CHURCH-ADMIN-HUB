@@ -174,6 +174,30 @@ describe("cell validation", () => {
         birthday: "",
       }).success,
     ).toBe(false);
+
+    const withSchoolCompletion = updateCellMemberSchema.parse({
+      cellId,
+      memberId,
+      fullName: "Grace Okafor",
+      phone: "0801 234 5678",
+      birthday: "1988-03-02",
+      newMembersSchoolCompleted: true,
+      foundationSchoolCompleted: false,
+      discipleshipSchoolCompleted: true,
+    });
+    expect(withSchoolCompletion.newMembersSchoolCompleted).toBe(true);
+    expect(withSchoolCompletion.foundationSchoolCompleted).toBe(false);
+    expect(withSchoolCompletion.discipleshipSchoolCompleted).toBe(true);
+    expect(
+      updateCellMemberSchema.safeParse({
+        cellId,
+        memberId,
+        fullName: "Grace Okafor",
+        phone: "0801 234 5678",
+        birthday: "1988-03-02",
+        foundationSchoolCompleted: "yes",
+      }).success,
+    ).toBe(false);
   });
 
   it("accepts member attendance for Sunday, Wednesday and special programmes", () => {
