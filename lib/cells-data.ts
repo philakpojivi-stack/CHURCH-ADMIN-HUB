@@ -10,6 +10,7 @@ import type {
   CellMemberAttendanceStatus,
   CellMemberAttendanceTotals,
   CellMemberCategory,
+  CellMemberCumulativeAttendance,
   CellMemberSex,
   CellMinistryMemberProgress,
   CellServiceType,
@@ -452,6 +453,88 @@ export async function getCellDetail(cellId: string): Promise<CellDetail | null> 
     attendance,
     memberAttendance: marksByCell.get(cellId) ?? [],
   };
+}
+
+/**
+ * Cumulative attendance for every accessible cell member, derived from the
+ * member-level attendance records for every recorded service. Used by the
+ * Super Administrator attendance register so service figures and per-member
+ * cumulative totals are visible together.
+ */
+export async function getCellMemberCumulativeAttendance(): Promise<
+  CellMemberCumulativeAttendance[]
+> {
+  const supabase = await createClient();
+  const { data: cellRows, error: cellError } = await supabase
+    .from("cells")
+    .select("id, name")
+    .order("name", { ascending: true });
+
+  if (cellError) {
+    console.error(
+      "Failed to load cells for cumulative attendance:",
+      cellError.message,
+    );
+    return [];
+  }
+
+  const cells = (cellRows ?? []) as { id: string; name: string }[];
+  if (cells.length === 0) return [];
+
+  const cellIds = cells.map((cell) => cell.id);
+  const [membersResult, attendanceResult] = await Promise.all([
+    supabase
+      .from("cell_members")
+      .select("id, cell_id, full_name")
+      .in("cell_id", cellIds),
+    supabase
+      .from("cell_member_attendance")
+      .select("cell_id, member_id, service_type, service_date, status, updated_at")
+      .in("cell_id", cellIds),
+  ]);
+
+  if (membersResult.error) {
+    console.error(
+      "Failed to load cell members for cumulative attendance:",
+      membersResult.error.message,
+    );
+  }
+  if (attendanceResult.error) {
+    console.error(
+      "Failed to load member attendance for cumulative totals:",
+      attendanceResult.error.message,
+    );
+  }
+
+  const { totalsByMember } = buildAttendanceData(
+    (attendanceResult.data ?? []) as RawMemberAttendance[],
+  );
+  const cellNames = new Map(cells.map((cell) => [cell.id, cell.name]));
+
+  return (
+    (membersResult.data ?? []) as {
+      id: string;
+      cell_id: string;
+      full_name: string;
+    }[]
+  )
+    .map((row) => {
+      const totals = totalsByMember.get(row.id);
+      return {
+        cellId: row.cell_id,
+        cellName: cellNames.get(row.cell_id) ?? "Cell",
+        memberId: row.id,
+        memberName: row.full_name,
+        present: totals?.present ?? 0,
+        absent: totals?.absent ?? 0,
+        tracked: totals?.tracked ?? 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.cellName.localeCompare(b.cellName) ||
+        a.memberName.localeCompare(b.memberName),
+    );
 }
 
 export async function getCellMinistryMemberProgress(): Promise<

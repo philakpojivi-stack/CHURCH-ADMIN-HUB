@@ -313,12 +313,31 @@ export function CellsView({
                                 {member.attendanceTracked === 0 ? (
                                   <span className="text-xs">No services yet</span>
                                 ) : (
-                                  <span>
-                                    <strong className="font-medium text-emerald-700">
-                                      {member.attendancePresent}
-                                    </strong>{" "}
-                                    / {member.attendanceTracked} present
-                                  </span>
+                                  <div className="space-y-0.5">
+                                    <p className="text-xs">
+                                      <strong className="font-medium text-emerald-700">
+                                        {member.attendancePresent}
+                                      </strong>{" "}
+                                      present ·{" "}
+                                      <strong className="font-medium text-rose-700">
+                                        {member.attendanceAbsent}
+                                      </strong>{" "}
+                                      absent
+                                    </p>
+                                    <p className="text-[11px] text-muted-foreground">
+                                      {member.attendanceTracked}{" "}
+                                      {member.attendanceTracked === 1
+                                        ? "service"
+                                        : "services"}{" "}
+                                      tracked ·{" "}
+                                      {Math.round(
+                                        (member.attendancePresent /
+                                          member.attendanceTracked) *
+                                          100,
+                                      )}
+                                      %
+                                    </p>
+                                  </div>
                                 )}
                               </TableCell>
                               <TableCell className="whitespace-nowrap text-sm text-muted-foreground">

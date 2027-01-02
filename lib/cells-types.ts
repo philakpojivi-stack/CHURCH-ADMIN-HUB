@@ -165,6 +165,16 @@ export type CellMemberAttendanceTotals = {
   tracked: number;
 };
 
+export type CellMemberCumulativeAttendance = {
+  cellId: string;
+  cellName: string;
+  memberId: string;
+  memberName: string;
+  present: number;
+  absent: number;
+  tracked: number;
+};
+
 export type CellDetail = {
   cell: CellSummary;
   members: CellMember[];

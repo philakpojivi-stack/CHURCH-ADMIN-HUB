@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { AttendanceTabs } from "@/components/attendance/attendance-tabs";
+import { CellMemberCumulativeAttendanceCard } from "@/components/attendance/cell-member-cumulative-attendance";
 import {
   RegisterView,
   type RegisterPermissions,
@@ -25,6 +26,7 @@ import type {
 } from "@/lib/attendance-types";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
+import { getCellMemberCumulativeAttendance } from "@/lib/cells-data";
 import { personFullName } from "@/lib/people";
 import { createClient } from "@/lib/supabase/server";
 import { todayDateOnly } from "@/lib/validation/common";
@@ -72,6 +74,10 @@ export default async function AttendanceRegisterPage({
   const supabase = await createClient();
 
   const canViewPeople = hasPermission(currentUser, "people.view");
+  const canViewCellMemberAttendance = hasPermission(
+    currentUser,
+    "cells.view_all",
+  );
   const permissions: RegisterPermissions = {
     canRecord: hasPermission(currentUser, "attendance.record"),
     canEdit: hasPermission(currentUser, "attendance.edit"),
@@ -83,35 +89,43 @@ export default async function AttendanceRegisterPage({
     canManageGoals: hasPermission(currentUser, "attendance.manage_goals"),
   };
 
-  const [sessionsResult, serviceTypesResult, peopleResult, goalsResult] =
-    await Promise.all([
-      supabase.rpc("get_attendance_session_summaries", {
-        p_date_from: null,
-        p_date_to: null,
-        p_service_type_id: null,
-        p_status: null,
-        p_limit: 300,
-      }),
-      supabase
-        .from("service_types")
-        .select("id, name, system_key, description, is_active")
-        .order("name", { ascending: true }),
-      canViewPeople
-        ? supabase
-            .from("persons")
-            .select("id, first_name, middle_name, last_name, phone")
-            .eq("record_status", "active")
-            .order("last_name", { ascending: true })
-            .order("first_name", { ascending: true })
-            .limit(1000)
-        : Promise.resolve({ data: [], error: null }),
-      supabase
-        .from("attendance_goals")
-        .select(
-          "id, service_type_id, metric, target_value, notes, created_at, updated_at, service_types ( name )",
-        )
-        .order("created_at", { ascending: true }),
-    ]);
+  const [
+    sessionsResult,
+    serviceTypesResult,
+    peopleResult,
+    goalsResult,
+    cumulativeMemberAttendance,
+  ] = await Promise.all([
+    supabase.rpc("get_attendance_session_summaries", {
+      p_date_from: null,
+      p_date_to: null,
+      p_service_type_id: null,
+      p_status: null,
+      p_limit: 300,
+    }),
+    supabase
+      .from("service_types")
+      .select("id, name, system_key, description, is_active")
+      .order("name", { ascending: true }),
+    canViewPeople
+      ? supabase
+          .from("persons")
+          .select("id, first_name, middle_name, last_name, phone")
+          .eq("record_status", "active")
+          .order("last_name", { ascending: true })
+          .order("first_name", { ascending: true })
+          .limit(1000)
+      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("attendance_goals")
+      .select(
+        "id, service_type_id, metric, target_value, notes, created_at, updated_at, service_types ( name )",
+      )
+      .order("created_at", { ascending: true }),
+    canViewCellMemberAttendance
+      ? getCellMemberCumulativeAttendance()
+      : Promise.resolve([]),
+  ]);
 
   if (sessionsResult.error) {
     console.error(
@@ -249,6 +263,11 @@ export default async function AttendanceRegisterPage({
         today={todayDateOnly()}
         invalidSession={invalidSession}
       />
+      {canViewCellMemberAttendance ? (
+        <CellMemberCumulativeAttendanceCard
+          rows={cumulativeMemberAttendance}
+        />
+      ) : null}
     </div>
   );
 }

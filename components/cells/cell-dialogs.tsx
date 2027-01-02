@@ -1131,7 +1131,15 @@ function CellAttendanceTrackerDialogForm({
                         <p className="text-xs text-muted-foreground">
                           {cellMemberCategoryLabel(member.category)}
                           {member.attendanceTracked > 0
-                            ? ` · ${member.attendancePresent}/${member.attendanceTracked} services present`
+                            ? ` · Cumulative: ${member.attendancePresent} present, ${member.attendanceAbsent} absent across ${member.attendanceTracked} ${
+                                member.attendanceTracked === 1
+                                  ? "service"
+                                  : "services"
+                              } (${Math.round(
+                                (member.attendancePresent /
+                                  member.attendanceTracked) *
+                                  100,
+                              )}%)`
                             : " · No attendance tracked yet"}
                         </p>
                       </div>
