@@ -17,7 +17,7 @@ import { toast } from "sonner";
 
 import {
   AddMemberDialog,
-  CellAttendanceDialog,
+  CellAttendanceTrackerDialog,
   EditCellDialog,
   EditMemberDialog,
 } from "@/components/cells/cell-dialogs";
@@ -43,27 +43,36 @@ import {
   cellMemberCategoryLabel,
   cellMemberSexLabel,
   cellServiceTypeLabel,
-  type CellAttendanceRecord,
+  type CellAttendanceSummary,
   type CellMember,
+  type CellMemberAttendanceMark,
   type CellSummary,
 } from "@/lib/cells-types";
 import { formatDateShort } from "@/lib/format";
 import {
-  deleteCellAttendanceAction,
+  confirmCellMemberAction,
+  deleteCellAttendanceSummaryAction,
   removeCellMemberAction,
+  verifyCellMemberAction,
 } from "@/server/actions/cells";
 
 export function CellDetailView({
   cell,
   members,
   attendance,
+  memberAttendance,
   canManage,
+  canVerifyMembers,
+  canRecordAttendance,
   isOversight,
 }: {
   cell: CellSummary;
   members: CellMember[];
-  attendance: CellAttendanceRecord[];
+  attendance: CellAttendanceSummary[];
+  memberAttendance: CellMemberAttendanceMark[];
   canManage: boolean;
+  canVerifyMembers: boolean;
+  canRecordAttendance: boolean;
   isOversight: boolean;
 }) {
   const router = useRouter();
@@ -72,13 +81,17 @@ export function CellDetailView({
   const [editingMember, setEditingMember] = useState<CellMember | null>(null);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [editingAttendance, setEditingAttendance] =
-    useState<CellAttendanceRecord | null>(null);
+    useState<CellAttendanceSummary | null>(null);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
+  const [reviewingKey, setReviewingKey] = useState<string | null>(null);
   const [deletingAttendanceId, setDeletingAttendanceId] = useState<string | null>(
     null,
   );
 
-  const totalAttendance = attendance.reduce((sum, record) => sum + record.totalCount, 0);
+  const totalPresent = attendance.reduce(
+    (sum, record) => sum + record.presentCount,
+    0,
+  );
 
   async function removeMember(member: CellMember) {
     if (
@@ -105,28 +118,70 @@ export function CellDetailView({
     }
   }
 
-  async function deleteAttendance(record: CellAttendanceRecord) {
-    if (
-      !window.confirm(
-        `Delete the ${cellServiceTypeLabel(record.serviceType)} attendance for ${formatDateShort(record.serviceDate)}?`,
-      )
-    ) {
-      return;
-    }
-    setDeletingAttendanceId(record.id);
+  async function confirmMember(member: CellMember) {
+    setReviewingKey(`confirm:${member.id}`);
     try {
-      const result = await deleteCellAttendanceAction({
+      const result = await confirmCellMemberAction({
         cellId: cell.id,
-        attendanceId: record.id,
+        memberId: member.id,
       });
       if (!result.ok) {
         toast.error(result.message);
         return;
       }
-      toast.success(result.message ?? "Attendance record deleted.");
+      toast.success(result.message ?? "Member confirmed.");
       router.refresh();
     } catch {
-      toast.error("Could not delete the attendance record. Please try again.");
+      toast.error("Could not confirm the member. Please try again.");
+    } finally {
+      setReviewingKey(null);
+    }
+  }
+
+  async function verifyMember(member: CellMember) {
+    setReviewingKey(`verify:${member.id}`);
+    try {
+      const result = await verifyCellMemberAction({
+        cellId: cell.id,
+        memberId: member.id,
+      });
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(result.message ?? "Member verified.");
+      router.refresh();
+    } catch {
+      toast.error("Could not verify the member. Please try again.");
+    } finally {
+      setReviewingKey(null);
+    }
+  }
+
+  async function deleteAttendance(record: CellAttendanceSummary) {
+    if (
+      !window.confirm(
+        `Delete the ${cellServiceTypeLabel(record.serviceType)} attendance summary for ${formatDateShort(record.serviceDate)}?`,
+      )
+    ) {
+      return;
+    }
+    const key = `${record.serviceType}|${record.serviceDate}`;
+    setDeletingAttendanceId(key);
+    try {
+      const result = await deleteCellAttendanceSummaryAction({
+        cellId: cell.id,
+        serviceType: record.serviceType,
+        serviceDate: record.serviceDate,
+      });
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(result.message ?? "Attendance summary deleted.");
+      router.refresh();
+    } catch {
+      toast.error("Could not delete the attendance summary. Please try again.");
     } finally {
       setDeletingAttendanceId(null);
     }
@@ -180,7 +235,7 @@ export function CellDetailView({
           <CardHeader className="pb-1">
             <CardDescription className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide">
               <CalendarDays className="size-3.5" />
-              Attendance records
+              Attendance summaries
             </CardDescription>
             <CardTitle className="text-2xl">{attendance.length}</CardTitle>
           </CardHeader>
@@ -194,12 +249,14 @@ export function CellDetailView({
           <CardHeader className="pb-1">
             <CardDescription className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide">
               <UsersRound className="size-3.5" />
-              Total attendance
+              Total present
             </CardDescription>
-            <CardTitle className="text-2xl">{totalAttendance}</CardTitle>
+            <CardTitle className="text-2xl">{totalPresent}</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-xs text-muted-foreground">Sum of recorded headcounts</p>
+            <p className="text-xs text-muted-foreground">
+              Across all tracked services
+            </p>
           </CardContent>
         </Card>
         <Card className="shadow-sm">
@@ -246,6 +303,7 @@ export function CellDetailView({
                   <TableHead>Occupation</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Notes</TableHead>
+                  <TableHead>Review</TableHead>
                   <TableHead>Added</TableHead>
                   {canManage ? (
                     <TableHead className="pr-4 text-right">Actions</TableHead>
@@ -256,7 +314,7 @@ export function CellDetailView({
                 {members.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canManage ? 9 : 8}
+                      colSpan={canManage ? 10 : 9}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
                       <Users className="mx-auto mb-2 size-6 text-muted-foreground/60" />
@@ -289,12 +347,78 @@ export function CellDetailView({
                       <TableCell className="max-w-xs text-xs text-muted-foreground">
                         {member.notes ?? "—"}
                       </TableCell>
+                      <TableCell className="min-w-[170px] text-xs">
+                        <div className="flex flex-col gap-1">
+                          <Badge
+                            variant="secondary"
+                            className={
+                              member.confirmedAt
+                                ? "w-fit bg-emerald-100 font-normal text-emerald-800"
+                                : "w-fit bg-amber-100 font-normal text-amber-800"
+                            }
+                          >
+                            {member.confirmedAt ? "Confirmed" : "Awaiting confirmation"}
+                          </Badge>
+                          {member.verifiedAt ? (
+                            <Badge
+                              variant="secondary"
+                              className="w-fit bg-brand-lavender/80 font-normal text-brand-purple"
+                            >
+                              Verified
+                            </Badge>
+                          ) : member.confirmedAt ? (
+                            <span className="text-muted-foreground">
+                              Awaiting verification
+                            </span>
+                          ) : null}
+                          {member.confirmedAt ? (
+                            <span className="text-[11px] text-muted-foreground">
+                              Confirmed {formatDateShort(member.confirmedAt)}
+                              {member.confirmedByName
+                                ? ` by ${member.confirmedByName}`
+                                : ""}
+                            </span>
+                          ) : null}
+                          {member.verifiedAt ? (
+                            <span className="text-[11px] text-muted-foreground">
+                              Verified {formatDateShort(member.verifiedAt)}
+                              {member.verifiedByName
+                                ? ` by ${member.verifiedByName}`
+                                : ""}
+                            </span>
+                          ) : null}
+                        </div>
+                      </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {formatDateShort(member.createdAt)}
                       </TableCell>
                       {canManage ? (
                         <TableCell className="pr-4 text-right">
-                          <div className="flex justify-end gap-1.5">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {canVerifyMembers && !member.confirmedAt ? (
+                              <Button
+                                size="sm"
+                                onClick={() => confirmMember(member)}
+                                disabled={reviewingKey !== null}
+                              >
+                                {reviewingKey === `confirm:${member.id}`
+                                  ? "Confirming…"
+                                  : "Confirm"}
+                              </Button>
+                            ) : null}
+                            {canVerifyMembers &&
+                            member.confirmedAt &&
+                            !member.verifiedAt ? (
+                              <Button
+                                size="sm"
+                                onClick={() => verifyMember(member)}
+                                disabled={reviewingKey !== null}
+                              >
+                                {reviewingKey === `verify:${member.id}`
+                                  ? "Verifying…"
+                                  : "Verify"}
+                              </Button>
+                            ) : null}
                             <Button
                               size="sm"
                               variant="outline"
@@ -334,22 +458,29 @@ export function CellDetailView({
       <Card className="shadow-sm">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
-            <CardTitle className="text-base">Attendance by service</CardTitle>
+            <CardTitle className="text-base">Attendance summary</CardTitle>
             <CardDescription>
-              Track attendance for Wednesday Service, Sunday Service and Special
-              Programmes by date.
+              {canRecordAttendance
+                ? "Present and absent members for each Sunday Service, Wednesday Service and Special Programme by date. Track each member's attendance to update the summary."
+                : "Attendance reflection for each Sunday Service, Wednesday Service and Special Programme by date, showing members present and absent."}
             </CardDescription>
           </div>
-          {canManage ? (
+          {canRecordAttendance ? (
             <Button
               size="sm"
+              disabled={members.length === 0}
+              title={
+                members.length === 0
+                  ? "Add members to this cell before tracking attendance"
+                  : undefined
+              }
               onClick={() => {
                 setEditingAttendance(null);
                 setAttendanceOpen(true);
               }}
             >
               <Plus className="size-4" />
-              Record attendance
+              Track attendance
             </Button>
           ) : null}
         </CardHeader>
@@ -360,14 +491,10 @@ export function CellDetailView({
                 <TableRow className="bg-muted/50 hover:bg-muted/50">
                   <TableHead className="pl-4">Date</TableHead>
                   <TableHead>Service</TableHead>
-                  <TableHead className="text-right">Male</TableHead>
-                  <TableHead className="text-right">Female</TableHead>
-                  <TableHead className="text-right">Teens</TableHead>
-                  <TableHead className="text-right">Children</TableHead>
-                  <TableHead className="text-right">First timers</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Notes</TableHead>
-                  {canManage ? (
+                  <TableHead className="text-right">Present</TableHead>
+                  <TableHead className="text-right">Absent</TableHead>
+                  <TableHead className="text-right">Total tracked</TableHead>
+                  {canRecordAttendance ? (
                     <TableHead className="pr-4 text-right">Actions</TableHead>
                   ) : null}
                 </TableRow>
@@ -376,80 +503,72 @@ export function CellDetailView({
                 {attendance.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canManage ? 10 : 9}
+                      colSpan={canRecordAttendance ? 6 : 5}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
                       <CalendarDays className="mx-auto mb-2 size-6 text-muted-foreground/60" />
-                      No attendance recorded yet. Use “Record attendance” to add a
-                      Sunday, Wednesday or special programme entry.
+                      {canRecordAttendance
+                        ? "No attendance summary yet. Use “Track attendance” to mark each member present or absent for a Sunday, Wednesday or special programme service."
+                        : "No attendance summary has been recorded for this cell yet."}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  attendance.map((record) => (
-                    <TableRow key={record.id} className="align-top">
-                      <TableCell className="pl-4 text-sm font-medium text-foreground">
-                        {formatDateShort(record.serviceDate)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="secondary"
-                          className="bg-brand-lavender/80 font-normal text-brand-purple"
-                        >
-                          {cellServiceTypeLabel(record.serviceType)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {record.maleCount}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {record.femaleCount}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {record.teensCount}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {record.childrenCount}
-                      </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {record.firstTimersCount}
-                      </TableCell>
-                      <TableCell className="text-right text-sm font-semibold tabular-nums">
-                        {record.totalCount}
-                      </TableCell>
-                      <TableCell className="max-w-xs text-xs text-muted-foreground">
-                        {record.notes ?? "—"}
-                      </TableCell>
-                      {canManage ? (
-                        <TableCell className="pr-4 text-right">
-                          <div className="flex justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setEditingAttendance(record);
-                                setAttendanceOpen(true);
-                              }}
-                              disabled={deletingAttendanceId === record.id}
-                            >
-                              <Pencil className="size-3.5" />
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => deleteAttendance(record)}
-                              disabled={deletingAttendanceId === record.id}
-                            >
-                              <Trash2 className="size-3.5" />
-                              {deletingAttendanceId === record.id
-                                ? "Deleting…"
-                                : "Delete"}
-                            </Button>
-                          </div>
+                  attendance.map((record) => {
+                    const key = `${record.serviceType}|${record.serviceDate}`;
+                    return (
+                      <TableRow key={key} className="align-top">
+                        <TableCell className="pl-4 text-sm font-medium text-foreground">
+                          {formatDateShort(record.serviceDate)}
                         </TableCell>
-                      ) : null}
-                    </TableRow>
-                  ))
+                        <TableCell>
+                          <Badge
+                            variant="secondary"
+                            className="bg-brand-lavender/80 font-normal text-brand-purple"
+                          >
+                            {cellServiceTypeLabel(record.serviceType)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-semibold tabular-nums text-emerald-700">
+                          {record.presentCount}
+                        </TableCell>
+                        <TableCell className="text-right text-sm font-semibold tabular-nums text-rose-700">
+                          {record.absentCount}
+                        </TableCell>
+                        <TableCell className="text-right text-sm tabular-nums">
+                          {record.totalTracked}
+                        </TableCell>
+                        {canRecordAttendance ? (
+                          <TableCell className="pr-4 text-right">
+                            <div className="flex justify-end gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditingAttendance(record);
+                                  setAttendanceOpen(true);
+                                }}
+                                disabled={deletingAttendanceId === key}
+                              >
+                                <Pencil className="size-3.5" />
+                                Update
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => deleteAttendance(record)}
+                                disabled={deletingAttendanceId === key}
+                              >
+                                <Trash2 className="size-3.5" />
+                                {deletingAttendanceId === key
+                                  ? "Deleting…"
+                                  : "Delete"}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        ) : null}
+                      </TableRow>
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
@@ -473,15 +592,19 @@ export function CellDetailView({
               if (!open) setEditingMember(null);
             }}
           />
-          <CellAttendanceDialog
-            cellId={cell.id}
-            record={editingAttendance}
-            open={attendanceOpen}
-            onOpenChange={(open) => {
-              setAttendanceOpen(open);
-              if (!open) setEditingAttendance(null);
-            }}
-          />
+          {canRecordAttendance ? (
+            <CellAttendanceTrackerDialog
+              cellId={cell.id}
+              members={members}
+              marks={memberAttendance}
+              record={editingAttendance}
+              open={attendanceOpen}
+              onOpenChange={(open) => {
+                setAttendanceOpen(open);
+                if (!open) setEditingAttendance(null);
+              }}
+            />
+          ) : null}
         </>
       ) : null}
     </div>

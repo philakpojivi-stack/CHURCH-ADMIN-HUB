@@ -8,7 +8,9 @@ import {
 import {
   addCellMemberSchema,
   createCellSchema,
-  saveCellAttendanceSchema,
+  deleteCellAttendanceSummarySchema,
+  reviewCellMemberSchema,
+  saveCellMemberAttendanceSchema,
   updateCellMemberSchema,
 } from "@/lib/validation/cells";
 
@@ -123,49 +125,78 @@ describe("cell validation", () => {
     ).toBe(false);
   });
 
-  it("accepts cell attendance for Sunday, Wednesday and special programmes", () => {
+  it("accepts member attendance for Sunday, Wednesday and special programmes", () => {
+    const memberA = "33333333-3333-4333-8333-333333333333";
+    const memberB = "44444444-4444-4444-8444-444444444444";
     for (const serviceType of [
       "sunday_service",
       "wednesday_service",
       "special_programme",
     ]) {
-      const result = saveCellAttendanceSchema.safeParse({
+      const result = saveCellMemberAttendanceSchema.safeParse({
         cellId,
         serviceType,
         serviceDate: "2027-01-03",
-        maleCount: 3,
-        femaleCount: 4,
-        teensCount: 2,
-        childrenCount: 1,
-        firstTimersCount: 1,
+        entries: [
+          { memberId: memberA, status: "present" },
+          { memberId: memberB, status: "absent" },
+        ],
       });
       expect(result.success).toBe(true);
     }
   });
 
-  it("rejects invalid attendance counts, dates and service types", () => {
+  it("rejects invalid member attendance entries, dates and service types", () => {
+    const memberA = "33333333-3333-4333-8333-333333333333";
     const valid = {
       cellId,
       serviceType: "sunday_service",
       serviceDate: "2027-01-03",
-      maleCount: 3,
-      femaleCount: 4,
-      teensCount: 2,
-      childrenCount: 1,
-      firstTimersCount: 1,
+      entries: [{ memberId: memberA, status: "present" }],
     };
 
+    expect(saveCellMemberAttendanceSchema.safeParse(valid).success).toBe(true);
     expect(
-      saveCellAttendanceSchema.safeParse({ ...valid, firstTimersCount: 11 }).success,
+      saveCellMemberAttendanceSchema.safeParse({ ...valid, entries: [] }).success,
     ).toBe(false);
     expect(
-      saveCellAttendanceSchema.safeParse({ ...valid, maleCount: -1 }).success,
+      saveCellMemberAttendanceSchema.safeParse({
+        ...valid,
+        entries: [{ memberId: memberA, status: "maybe" }],
+      }).success,
     ).toBe(false);
     expect(
-      saveCellAttendanceSchema.safeParse({ ...valid, serviceDate: "03/01/2027" }).success,
+      saveCellMemberAttendanceSchema.safeParse({
+        ...valid,
+        entries: [
+          { memberId: memberA, status: "present" },
+          { memberId: memberA, status: "absent" },
+        ],
+      }).success,
     ).toBe(false);
     expect(
-      saveCellAttendanceSchema.safeParse({ ...valid, serviceType: "other" }).success,
+      saveCellMemberAttendanceSchema.safeParse({ ...valid, serviceDate: "03/01/2027" })
+        .success,
+    ).toBe(false);
+    expect(
+      saveCellMemberAttendanceSchema.safeParse({ ...valid, serviceType: "other" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("validates attendance summary deletion and member review references", () => {
+    expect(
+      deleteCellAttendanceSummarySchema.safeParse({
+        cellId,
+        serviceType: "sunday_service",
+        serviceDate: "2027-01-03",
+      }).success,
+    ).toBe(true);
+    expect(
+      reviewCellMemberSchema.safeParse({
+        cellId,
+        memberId: "not-a-uuid",
+      }).success,
     ).toBe(false);
   });
 

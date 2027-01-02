@@ -34,6 +34,7 @@ describe("navigation model", () => {
     const titles = itemTitles([
       "cells.view",
       "cells.manage",
+      "cells.record_attendance",
       "people.reference_view",
       "users.reference_view",
       "evangelism.view",
@@ -77,6 +78,19 @@ describe("navigation model", () => {
       "users.reference_view",
     ]);
     expect(titles).toEqual(["Dashboard"]);
+  });
+
+  it("limits Cell Ministry Managers to Dashboard and Cell Ministry only", () => {
+    expect(
+      itemTitles([
+        "cells.view",
+        "cells.manage",
+        "cells.view_all",
+        "cells.manage_all",
+        "people.reference_view",
+        "users.reference_view",
+      ]),
+    ).toEqual(["Dashboard", "Cell Ministry"]);
   });
 
   it("shows Cell Ministry to Super Administrators holding cells.view", () => {

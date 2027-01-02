@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import {
   createRestrictedUserSchema,
   createUserSchema,
+  MINISTRY_ACCOUNT_TYPE_OPTIONS,
   updateUserSchema,
   type CreateRestrictedUserInput,
   type CreateUserInput,
@@ -236,16 +237,23 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
       email: "",
       phone: "",
       password: "",
+      accountType: "cell_leader",
       cellName: "",
     },
   });
+  const accountType =
+    useWatch({ control: form.control, name: "accountType" }) ?? "cell_leader";
+  const selectedType =
+    MINISTRY_ACCOUNT_TYPE_OPTIONS.find((option) => option.value === accountType) ??
+    MINISTRY_ACCOUNT_TYPE_OPTIONS[0];
+  const isCellLeader = accountType === "cell_leader";
   const busy = isPending || form.formState.isSubmitting;
 
   function onSubmit(values: CreateRestrictedUserInput) {
     startTransition(async () => {
       const result = await createRestrictedUserAction(values);
       if (result.ok) {
-        toast.success(result.message ?? "Non-admin user account created.");
+        toast.success(result.message ?? "Ministry user account created.");
         onSuccess();
         return;
       }
@@ -255,6 +263,7 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
           "email",
           "phone",
           "password",
+          "accountType",
           "cellName",
         ] as const;
         for (const [field, message] of Object.entries(result.fieldErrors)) {
@@ -269,15 +278,40 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      <div className="rounded-lg border border-brand-purple/20 bg-brand-lavender/40 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-        <p className="font-medium text-foreground">Restricted ministry account</p>
-        <p className="mt-0.5">
-          This account is created with Cell Ministry (own cell), Evangelism,
-          Baptism and Foundation School only. It has no administrator
-          privileges, People, Attendance, User Management or Settings access.
-          As Super Administrator you can see the account and everything it
-          enters.
-        </p>
+      <div className="space-y-2">
+        <Label>Account type</Label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {MINISTRY_ACCOUNT_TYPE_OPTIONS.map((option) => {
+            const checked = accountType === option.value;
+            return (
+              <label
+                key={option.value}
+                className={cn(
+                  "flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm transition-colors",
+                  checked
+                    ? "border-primary/60 bg-brand-lavender/60"
+                    : "border-border hover:bg-muted/60",
+                )}
+              >
+                <input
+                  type="radio"
+                  value={option.value}
+                  {...form.register("accountType")}
+                  className="mt-0.5 size-4 accent-[#4B238A]"
+                />
+                <span className="min-w-0">
+                  <span className="block text-[13px] font-medium leading-tight text-foreground">
+                    {option.label}
+                  </span>
+                  <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                    {option.description}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <FieldError message={form.formState.errors.accountType?.message} />
       </div>
 
       <div className="space-y-2">
@@ -319,22 +353,24 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
         </div>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="restricted-cell-name">Cell name (optional)</Label>
-        <Input
-          id="restricted-cell-name"
-          autoComplete="off"
-          placeholder="e.g. Grace Fellowship Cell"
-          aria-invalid={Boolean(form.formState.errors.cellName)}
-          {...form.register("cellName")}
-        />
-        <FieldError message={form.formState.errors.cellName?.message} />
-        <p className="text-xs text-muted-foreground">
-          Gives the account a recognisable name for your oversight. This creates
-          the user&apos;s first cell straight away; they can add more cells after
-          signing in.
-        </p>
-      </div>
+      {isCellLeader ? (
+        <div className="space-y-2">
+          <Label htmlFor="restricted-cell-name">Cell name (optional)</Label>
+          <Input
+            id="restricted-cell-name"
+            autoComplete="off"
+            placeholder="e.g. Grace Fellowship Cell"
+            aria-invalid={Boolean(form.formState.errors.cellName)}
+            {...form.register("cellName")}
+          />
+          <FieldError message={form.formState.errors.cellName?.message} />
+          <p className="text-xs text-muted-foreground">
+            Gives the account a recognisable name for your oversight. This creates
+            the user&apos;s first cell straight away; they can add more cells after
+            signing in.
+          </p>
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <Label htmlFor="restricted-password">Temporary password</Label>
@@ -356,9 +392,11 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
       <div className="space-y-2">
         <Label>Role</Label>
         <div className="rounded-lg border border-border bg-muted/40 px-2.5 py-2 text-sm">
-          <span className="font-medium text-foreground">Cell Leader</span>
+          <span className="font-medium text-foreground">{selectedType.roleName}</span>
           <span className="ml-2 text-xs text-muted-foreground">
-            Restricted ministry user
+            {isCellLeader
+              ? "Restricted ministry user"
+              : "Cell Ministry-only oversight account"}
           </span>
         </div>
       </div>
@@ -370,7 +408,7 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
           ) : (
             <UserPlus className="size-4" />
           )}
-          {busy ? "Creating…" : "Create non-admin user"}
+          {busy ? "Creating…" : `Create ${selectedType.label}`}
         </Button>
       </div>
     </form>
@@ -559,16 +597,17 @@ export function UsersView({
               <DialogTrigger asChild>
                 <Button size="sm" variant="outline">
                   <UserPlus className="size-4" />
-                  Add non-admin user
+                  Add ministry user
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                 <DialogHeader>
-                  <DialogTitle>Add non-admin user account</DialogTitle>
+                  <DialogTitle>Add ministry user account</DialogTitle>
                   <DialogDescription>
-                    Provision a restricted ministry user with Cell Ministry,
-                    Evangelism, Baptism and Foundation School access only. The
-                    account gets no administrator privileges and is active
+                    Create a Cell Leader account (own cell plus Evangelism,
+                    Baptism and Foundation School) or a Cell Ministry Manager
+                    account that sees and manages Cell Ministry for every cell
+                    only, with no access to other modules. Accounts are active
                     immediately.
                   </DialogDescription>
                 </DialogHeader>
@@ -592,9 +631,9 @@ export function UsersView({
                   <DialogTitle>Add user account</DialogTitle>
                   <DialogDescription>
                     Create a private account for an administrator or ministry user.
-                    Assign a role such as Cell Leader for restricted Cell Ministry,
-                    Evangelism, Baptism and Foundation School access. The account is
-                    active immediately.
+                    Assign roles such as Cell Leader (own cell plus ministry
+                    modules) or Cell Ministry Manager (Cell Ministry oversight for
+                    every cell only). The account is active immediately.
                   </DialogDescription>
                 </DialogHeader>
                 <CreateUserForm

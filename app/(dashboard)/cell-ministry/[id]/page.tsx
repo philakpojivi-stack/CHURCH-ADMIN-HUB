@@ -31,10 +31,13 @@ export default async function CellDetailPage({
       cell={detail.cell}
       members={detail.members}
       attendance={detail.attendance}
+      memberAttendance={detail.memberAttendance}
       canManage={
         hasPermission(user, "cells.manage") ||
         hasPermission(user, "cells.manage_all")
       }
+      canVerifyMembers={hasPermission(user, "cells.manage_all")}
+      canRecordAttendance={hasPermission(user, "cells.record_attendance")}
       isOversight={hasPermission(user, "cells.view_all")}
     />
   );

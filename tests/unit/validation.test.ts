@@ -161,7 +161,7 @@ describe("user management validation", () => {
     ).toBe(true);
   });
 
-  it("accepts restricted non-admin accounts with an optional cell name", () => {
+  it("accepts restricted ministry accounts with an optional cell name", () => {
     const parsed = createRestrictedUserSchema.parse({
       fullName: "  Grace Okoro  ",
       email: "Grace@Example.com",
@@ -172,6 +172,7 @@ describe("user management validation", () => {
     expect(parsed.fullName).toBe("Grace Okoro");
     expect(parsed.email).toBe("grace@example.com");
     expect(parsed.cellName).toBe("Grace Fellowship Cell");
+    expect(parsed.accountType).toBe("cell_leader");
 
     expect(
       createRestrictedUserSchema.safeParse({
@@ -198,6 +199,26 @@ describe("user management validation", () => {
         email: "not-an-email",
         phone: "",
         password: "weak",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts the Cell Ministry Manager ministry account type", () => {
+    const parsed = createRestrictedUserSchema.parse({
+      fullName: "Paul Adeyemi",
+      email: "paul@example.com",
+      phone: "",
+      password: "Temporary1",
+      accountType: "cell_ministry_manager",
+    });
+    expect(parsed.accountType).toBe("cell_ministry_manager");
+    expect(
+      createRestrictedUserSchema.safeParse({
+        fullName: "Paul Adeyemi",
+        email: "paul@example.com",
+        phone: "",
+        password: "Temporary1",
+        accountType: "super_user",
       }).success,
     ).toBe(false);
   });

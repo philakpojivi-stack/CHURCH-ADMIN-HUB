@@ -27,6 +27,35 @@ export const createUserSchema = z.object({
   roleIds: roleIdsSchema,
 });
 
+export const MINISTRY_ACCOUNT_TYPE_VALUES = [
+  "cell_leader",
+  "cell_ministry_manager",
+] as const;
+
+export type MinistryAccountType = (typeof MINISTRY_ACCOUNT_TYPE_VALUES)[number];
+
+export const MINISTRY_ACCOUNT_TYPE_OPTIONS: {
+  value: MinistryAccountType;
+  label: string;
+  roleName: string;
+  description: string;
+}[] = [
+  {
+    value: "cell_leader",
+    label: "Cell Leader",
+    roleName: "Cell Leader",
+    description:
+      "Own cell plus Evangelism, Baptism and Foundation School. No administrator, People, Attendance, User Management or Settings access.",
+  },
+  {
+    value: "cell_ministry_manager",
+    label: "Cell Ministry Manager",
+    roleName: "Cell Ministry Manager",
+    description:
+      "Cell Ministry only for every cell: view and manage cells, members, confirmations, verifications and attendance summaries. No access to any other module.",
+  },
+];
+
 export const createRestrictedUserSchema = z.object({
   fullName: z
     .string()
@@ -36,6 +65,10 @@ export const createRestrictedUserSchema = z.object({
   email: emailSchema,
   phone: phoneSchema,
   password: passwordSchema,
+  accountType: z
+    .enum(MINISTRY_ACCOUNT_TYPE_VALUES)
+    .optional()
+    .default("cell_leader"),
   cellName: z
     .string()
     .trim()
@@ -67,6 +100,6 @@ export const rolePermissionUpdateSchema = z.object({
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
-export type CreateRestrictedUserInput = z.infer<typeof createRestrictedUserSchema>;
+export type CreateRestrictedUserInput = z.input<typeof createRestrictedUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type RolePermissionUpdateInput = z.infer<typeof rolePermissionUpdateSchema>;

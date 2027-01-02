@@ -8,14 +8,16 @@ import { createClient } from "@/lib/supabase/server";
 import {
   addCellMemberSchema,
   createCellSchema,
-  deleteCellAttendanceSchema,
+  deleteCellAttendanceSummarySchema,
   removeCellMemberSchema,
-  saveCellAttendanceSchema,
+  reviewCellMemberSchema,
+  saveCellMemberAttendanceSchema,
   updateCellMemberSchema,
   updateCellSchema,
 } from "@/lib/validation/cells";
 
 const CELL_MANAGE_PERMISSIONS = ["cells.manage", "cells.manage_all"] as const;
+const CELL_ATTENDANCE_PERMISSION = "cells.record_attendance";
 
 function clean(value: string | undefined | null): string | null {
   const trimmed = (value ?? "").trim();
@@ -30,8 +32,8 @@ function revalidateCells(cellId?: string) {
 
 function friendlyDbError(message: string | undefined, fallback: string): string {
   if (!message) return fallback;
-  if (/duplicate key value|cell_attendance_unique_entry/i.test(message)) {
-    return "Attendance for that service type and date has already been recorded. Edit the existing entry instead.";
+  if (/duplicate key value|cell_member_attendance_unique_entry/i.test(message)) {
+    return "Attendance for that member, service type and date has already been recorded. Edit the existing summary instead.";
   }
   if (/cells_leader_name_unique/i.test(message)) {
     return "You already have a cell with this name.";
@@ -195,6 +197,8 @@ export async function updateCellMemberAction(input: unknown): Promise<ActionResu
       category: clean(data.category),
       occupation: clean(data.occupation),
       notes: clean(data.notes),
+      verified_at: null,
+      verified_by: null,
     })
     .eq("id", data.memberId)
     .eq("cell_id", data.cellId)
@@ -251,11 +255,136 @@ export async function removeCellMemberAction(input: unknown): Promise<ActionResu
   return { ok: true, message: "Member removed from the cell." };
 }
 
-export async function saveCellAttendanceAction(input: unknown): Promise<ActionResult> {
-  const auth = await getActionUser(CELL_MANAGE_PERMISSIONS);
+/**
+ * Cell Ministry oversight (Super Administrator or Cell Ministry Manager):
+ * confirms a cell member record. Confirmation and verification are review
+ * steps over the cell leader's member records.
+ */
+export async function confirmCellMemberAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser("cells.manage_all");
   if (!auth.user) return { ok: false, message: auth.error };
 
-  const parsed = saveCellAttendanceSchema.safeParse(input);
+  const parsed = reviewCellMemberSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Invalid member reference." };
+  }
+
+  const data = parsed.data;
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
+    .from("cell_members")
+    .update({
+      confirmed_at: new Date().toISOString(),
+      confirmed_by: auth.user.id,
+    })
+    .eq("id", data.memberId)
+    .eq("cell_id", data.cellId)
+    .select("id");
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not confirm the member: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+  if (!updated || updated.length === 0) {
+    return {
+      ok: false,
+      message: "That member could not be found or you cannot confirm them.",
+    };
+  }
+
+  revalidateCells(data.cellId);
+  return { ok: true, message: "Member confirmed." };
+}
+
+/**
+ * Cell Ministry oversight (Super Administrator or Cell Ministry Manager):
+ * verifies a confirmed cell member record. Any later edit by a cell leader
+ * clears this verification so it can be repeated.
+ */
+export async function verifyCellMemberAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser("cells.manage_all");
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = reviewCellMemberSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Invalid member reference." };
+  }
+
+  const data = parsed.data;
+  const supabase = await createClient();
+  const { data: member, error: memberError } = await supabase
+    .from("cell_members")
+    .select("confirmed_at")
+    .eq("id", data.memberId)
+    .eq("cell_id", data.cellId)
+    .maybeSingle();
+
+  if (memberError) {
+    return {
+      ok: false,
+      message: `Could not load the member: ${friendlyDbError(memberError.message, "unknown error")}`,
+    };
+  }
+  if (!member) {
+    return {
+      ok: false,
+      message: "That member could not be found or you cannot verify them.",
+    };
+  }
+  if (!member.confirmed_at) {
+    return {
+      ok: false,
+      message: "Confirm this member before verifying their record.",
+    };
+  }
+
+  const { data: updated, error } = await supabase
+    .from("cell_members")
+    .update({
+      verified_at: new Date().toISOString(),
+      verified_by: auth.user.id,
+    })
+    .eq("id", data.memberId)
+    .eq("cell_id", data.cellId)
+    .select("id");
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not verify the member: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+  if (!updated || updated.length === 0) {
+    return {
+      ok: false,
+      message: "That member could not be found or you cannot verify them.",
+    };
+  }
+
+  revalidateCells(data.cellId);
+  return { ok: true, message: "Member verified." };
+}
+
+/**
+ * Tracks attendance for each cell member for one service type and date.
+ * Every current member must be marked present or absent so the attendance
+ * summary is complete. Existing entries for the same member, service and
+ * date are updated in place. Requires cells.record_attendance, which is
+ * granted to Cell Leaders only so oversight roles view summaries only.
+ */
+export async function saveCellMemberAttendanceAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser(CELL_ATTENDANCE_PERMISSION);
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = saveCellMemberAttendanceSchema.safeParse(input);
   if (!parsed.success) {
     return {
       ok: false,
@@ -266,104 +395,94 @@ export async function saveCellAttendanceAction(input: unknown): Promise<ActionRe
 
   const data = parsed.data;
   const supabase = await createClient();
-  const payload = {
-    male_count: data.maleCount,
-    female_count: data.femaleCount,
-    teens_count: data.teensCount,
-    children_count: data.childrenCount,
-    first_timers_count: data.firstTimersCount,
-    notes: clean(data.notes),
-  };
 
-  const { data: existing, error: existingError } = await supabase
-    .from("cell_attendance")
+  const { data: memberRows, error: memberError } = await supabase
+    .from("cell_members")
     .select("id")
-    .eq("cell_id", data.cellId)
-    .eq("service_type", data.serviceType)
-    .eq("service_date", data.serviceDate)
-    .maybeSingle();
+    .eq("cell_id", data.cellId);
 
-  if (existingError) {
+  if (memberError) {
     return {
       ok: false,
-      message: `Could not check the attendance record: ${friendlyDbError(existingError.message, "unknown error")}`,
+      message: `Could not load the cell members: ${friendlyDbError(memberError.message, "unknown error")}`,
     };
   }
 
-  if (existing) {
-    const { data: updated, error } = await supabase
-      .from("cell_attendance")
-      .update(payload)
-      .eq("id", existing.id)
-      .eq("cell_id", data.cellId)
-      .select("id");
-    if (error) {
-      return {
-        ok: false,
-        message: `Could not update the attendance record: ${friendlyDbError(error.message, "unknown error")}`,
-      };
-    }
-    if (!updated || updated.length === 0) {
-      return {
-        ok: false,
-        message: "That attendance record could not be updated by your account.",
-      };
-    }
-    revalidateCells(data.cellId);
-    return { ok: true, message: "Cell attendance updated." };
+  const currentMemberIds = new Set(
+    ((memberRows ?? []) as { id: string }[]).map((row) => row.id),
+  );
+  const submittedMemberIds = new Set(data.entries.map((entry) => entry.memberId));
+
+  if (
+    currentMemberIds.size === 0 ||
+    currentMemberIds.size !== submittedMemberIds.size ||
+    [...currentMemberIds].some((id) => !submittedMemberIds.has(id))
+  ) {
+    return {
+      ok: false,
+      message:
+        "The cell's member list has changed. Refresh the page and mark every current member.",
+    };
   }
 
-  const { error } = await supabase.from("cell_attendance").insert({
+  const rows = data.entries.map((entry) => ({
     cell_id: data.cellId,
+    member_id: entry.memberId,
     service_type: data.serviceType,
     service_date: data.serviceDate,
+    status: entry.status,
     recorded_by: auth.user.id,
-    ...payload,
-  });
+  }));
+
+  const { error } = await supabase
+    .from("cell_member_attendance")
+    .upsert(rows, { onConflict: "member_id,service_type,service_date" });
 
   if (error) {
     return {
       ok: false,
-      message: `Could not save the attendance record: ${friendlyDbError(error.message, "unknown error")}`,
+      message: `Could not save the attendance summary: ${friendlyDbError(error.message, "unknown error")}`,
     };
   }
 
   revalidateCells(data.cellId);
-  return { ok: true, message: "Cell attendance recorded." };
+  return { ok: true, message: "Attendance summary saved." };
 }
 
-export async function deleteCellAttendanceAction(
+export async function deleteCellAttendanceSummaryAction(
   input: unknown,
 ): Promise<ActionResult> {
-  const auth = await getActionUser(CELL_MANAGE_PERMISSIONS);
+  const auth = await getActionUser(CELL_ATTENDANCE_PERMISSION);
   if (!auth.user) return { ok: false, message: auth.error };
 
-  const parsed = deleteCellAttendanceSchema.safeParse(input);
+  const parsed = deleteCellAttendanceSummarySchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, message: "Invalid attendance record reference." };
+    return { ok: false, message: "Invalid attendance summary reference." };
   }
 
+  const data = parsed.data;
   const supabase = await createClient();
   const { data: removed, error } = await supabase
-    .from("cell_attendance")
+    .from("cell_member_attendance")
     .delete()
-    .eq("id", parsed.data.attendanceId)
-    .eq("cell_id", parsed.data.cellId)
+    .eq("cell_id", data.cellId)
+    .eq("service_type", data.serviceType)
+    .eq("service_date", data.serviceDate)
     .select("id");
 
   if (error) {
     return {
       ok: false,
-      message: `Could not delete the attendance record: ${friendlyDbError(error.message, "unknown error")}`,
+      message: `Could not delete the attendance summary: ${friendlyDbError(error.message, "unknown error")}`,
     };
   }
   if (!removed || removed.length === 0) {
     return {
       ok: false,
-      message: "That attendance record could not be found or you cannot delete it.",
+      message: "That attendance summary could not be found or you cannot delete it.",
     };
   }
 
-  revalidateCells(parsed.data.cellId);
-  return { ok: true, message: "Cell attendance record deleted." };
+  revalidateCells(data.cellId);
+  return { ok: true, message: "Attendance summary deleted." };
 }

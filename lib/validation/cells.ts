@@ -9,16 +9,11 @@ import {
   todayDateOnly,
 } from "./common";
 import {
+  CELL_MEMBER_ATTENDANCE_STATUS_VALUES,
   CELL_MEMBER_CATEGORY_VALUES,
   CELL_MEMBER_SEX_VALUES,
   CELL_SERVICE_TYPE_VALUES,
 } from "@/lib/cells-types";
-
-const countSchema = z
-  .number("Enter a whole number.")
-  .int("Enter a whole number.")
-  .min(0, "Count cannot be negative.")
-  .max(1_000_000, "Count is too large.");
 
 const cellNameSchema = z
   .string()
@@ -97,33 +92,44 @@ export const removeCellMemberSchema = z.object({
   memberId: z.string().uuid("Invalid cell member reference."),
 });
 
-export const saveCellAttendanceSchema = z
+export const reviewCellMemberSchema = z.object({
+  cellId: z.string().uuid("Invalid cell reference."),
+  memberId: z.string().uuid("Invalid cell member reference."),
+});
+
+export const saveCellMemberAttendanceSchema = z
   .object({
     cellId: z.string().uuid("Invalid cell reference."),
     serviceType: z.enum(CELL_SERVICE_TYPE_VALUES),
     serviceDate: dateOnlySchema,
-    maleCount: countSchema,
-    femaleCount: countSchema,
-    teensCount: countSchema,
-    childrenCount: countSchema,
-    firstTimersCount: countSchema,
-    notes: optionalTrimmedString(500, "Notes are too long."),
+    entries: z
+      .array(
+        z.object({
+          memberId: z.string().uuid("Invalid member reference."),
+          status: z.enum(CELL_MEMBER_ATTENDANCE_STATUS_VALUES),
+        }),
+      )
+      .min(1, "Add at least one member before tracking attendance.")
+      .max(2000, "Too many members in one attendance entry."),
   })
   .superRefine((data, ctx) => {
-    const total =
-      data.maleCount + data.femaleCount + data.teensCount + data.childrenCount;
-    if (data.firstTimersCount > total) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["firstTimersCount"],
-        message: "First timers cannot exceed the total attendance.",
-      });
-    }
+    const seen = new Set<string>();
+    data.entries.forEach((entry, index) => {
+      if (seen.has(entry.memberId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["entries", index, "memberId"],
+          message: "Each member can only be marked once.",
+        });
+      }
+      seen.add(entry.memberId);
+    });
   });
 
-export const deleteCellAttendanceSchema = z.object({
+export const deleteCellAttendanceSummarySchema = z.object({
   cellId: z.string().uuid("Invalid cell reference."),
-  attendanceId: z.string().uuid("Invalid attendance record reference."),
+  serviceType: z.enum(CELL_SERVICE_TYPE_VALUES),
+  serviceDate: dateOnlySchema,
 });
 
 export type CreateCellInput = z.infer<typeof createCellSchema>;
@@ -131,5 +137,10 @@ export type UpdateCellInput = z.infer<typeof updateCellSchema>;
 export type AddCellMemberInput = z.infer<typeof addCellMemberSchema>;
 export type UpdateCellMemberInput = z.infer<typeof updateCellMemberSchema>;
 export type RemoveCellMemberInput = z.infer<typeof removeCellMemberSchema>;
-export type SaveCellAttendanceInput = z.infer<typeof saveCellAttendanceSchema>;
-export type DeleteCellAttendanceInput = z.infer<typeof deleteCellAttendanceSchema>;
+export type ReviewCellMemberInput = z.infer<typeof reviewCellMemberSchema>;
+export type SaveCellMemberAttendanceInput = z.infer<
+  typeof saveCellMemberAttendanceSchema
+>;
+export type DeleteCellAttendanceSummaryInput = z.infer<
+  typeof deleteCellAttendanceSummarySchema
+>;

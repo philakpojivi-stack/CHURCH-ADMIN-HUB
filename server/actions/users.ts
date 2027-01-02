@@ -10,9 +10,13 @@ import {
   createRestrictedUserSchema,
   createUserSchema,
   updateUserSchema,
+  type MinistryAccountType,
 } from "@/lib/validation/users";
 
-const RESTRICTED_ROLE_NAME = "Cell Leader";
+const MINISTRY_ROLE_NAMES: Record<MinistryAccountType, string> = {
+  cell_leader: "Cell Leader",
+  cell_ministry_manager: "Cell Ministry Manager",
+};
 
 export async function createUserAction(input: unknown): Promise<ActionResult> {
   const auth = await getActionUser("users.manage");
@@ -118,10 +122,13 @@ export async function createUserAction(input: unknown): Promise<ActionResult> {
 }
 
 /**
- * Provisions a restricted, non-administrator ministry account. The role is
- * always assigned server-side as Cell Leader so this flow can never grant
- * administrator privileges. An optional initial cell gives the Super
- * Administrator a clear name to recognise the account in Cell Ministry.
+ * Provisions a ministry account from the fixed, server-side account types:
+ * Cell Leader (own cell plus Evangelism, Baptism and Foundation School) or
+ * Cell Ministry Manager (Cell Ministry only for every cell). The role is
+ * always resolved from the account type so this flow can never grant Super
+ * Administrator or arbitrary roles. An optional initial cell (Cell Leader
+ * only) gives the Super Administrator a clear name to recognise the account
+ * in Cell Ministry.
  */
 export async function createRestrictedUserAction(
   input: unknown,
@@ -138,22 +145,23 @@ export async function createRestrictedUserAction(
     };
   }
 
-  const { fullName, email, phone, password } = parsed.data;
-  const cellName = (parsed.data.cellName ?? "").trim();
+  const { fullName, email, phone, password, accountType } = parsed.data;
+  const roleName = MINISTRY_ROLE_NAMES[accountType];
+  const isCellLeader = accountType === "cell_leader";
+  const cellName = isCellLeader ? (parsed.data.cellName ?? "").trim() : "";
   const admin = createAdminClient();
   const supabase = await createClient();
 
   const { data: role, error: roleError } = await supabase
     .from("roles")
     .select("id")
-    .eq("role_name", RESTRICTED_ROLE_NAME)
+    .eq("role_name", roleName)
     .maybeSingle();
 
   if (roleError || !role) {
     return {
       ok: false,
-      message:
-        "The restricted Cell Leader role is not available. Apply the latest database migration and try again.",
+      message: `The ${roleName} role is not available. Apply the latest database migration and try again.`,
     };
   }
 
@@ -276,8 +284,10 @@ export async function createRestrictedUserAction(
   return {
     ok: true,
     message: initialCellId
-      ? `${fullName}'s non-admin account and “${cellName}” cell have been created.`
-      : `${fullName}'s non-admin account has been created.`,
+      ? `${fullName}'s Cell Leader account and “${cellName}” cell have been created.`
+      : accountType === "cell_ministry_manager"
+        ? `${fullName}'s Cell Ministry Manager account has been created.`
+        : `${fullName}'s Cell Leader account has been created.`,
     data: initialCellId ? { initialCellId } : undefined,
   };
 }

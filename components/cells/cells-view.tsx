@@ -220,19 +220,19 @@ export function CellsView({
                   ) : null}
                   <p className="text-xs text-muted-foreground">
                     {members.length} member{members.length === 1 ? "" : "s"} ·{" "}
-                    {attendance.length} attendance record
-                    {attendance.length === 1 ? "" : "s"}
+                    {attendance.length} attendance summar
+                    {attendance.length === 1 ? "y" : "ies"}
                     {isOversight && cell.leaderEmail
                       ? ` · ${cell.leaderEmail}`
                       : ""}
                     {cell.lastAttendanceDate
                       ? ` · Last attendance ${formatDateShort(cell.lastAttendanceDate)}`
-                      : " · No attendance recorded yet"}
+                      : " · No attendance tracked yet"}
                   </p>
                 </div>
                 <Button asChild size="sm" variant="outline" className="shrink-0">
                   <Link href={`/cell-ministry/${cell.id}`}>
-                    Update members &amp; attendance
+                    Open cell details
                     <ArrowRight className="size-3.5" />
                   </Link>
                 </Button>
@@ -259,6 +259,7 @@ export function CellsView({
                             <TableHead>Phone</TableHead>
                             <TableHead>Email</TableHead>
                             <TableHead>Notes</TableHead>
+                            <TableHead>Review</TableHead>
                             <TableHead className="pr-4">Added</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -289,6 +290,24 @@ export function CellsView({
                               <TableCell className="max-w-xs text-xs text-muted-foreground">
                                 {member.notes ?? "—"}
                               </TableCell>
+                              <TableCell className="text-xs">
+                                <Badge
+                                  variant="secondary"
+                                  className={
+                                    member.verifiedAt
+                                      ? "bg-brand-lavender/80 font-normal text-brand-purple"
+                                      : member.confirmedAt
+                                        ? "bg-emerald-100 font-normal text-emerald-800"
+                                        : "bg-amber-100 font-normal text-amber-800"
+                                  }
+                                >
+                                  {member.verifiedAt
+                                    ? "Verified"
+                                    : member.confirmedAt
+                                      ? "Confirmed"
+                                      : "Pending confirmation"}
+                                </Badge>
+                              </TableCell>
                               <TableCell className="whitespace-nowrap pr-4 text-xs text-muted-foreground">
                                 {formatDateShort(member.createdAt)}
                               </TableCell>
@@ -302,11 +321,11 @@ export function CellsView({
 
                 <section className="space-y-2">
                   <h3 className="text-sm font-semibold text-foreground">
-                    Attendance ({attendance.length})
+                    Attendance summary ({attendance.length})
                   </h3>
                   {attendance.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-xs text-muted-foreground">
-                      No attendance recorded yet.
+                      No member attendance tracked yet.
                     </p>
                   ) : (
                     <div className="overflow-x-auto rounded-lg border border-border/70">
@@ -315,18 +334,18 @@ export function CellsView({
                           <TableRow className="bg-muted/50 hover:bg-muted/50">
                             <TableHead className="pl-4">Date</TableHead>
                             <TableHead>Service</TableHead>
-                            <TableHead className="text-right">Male</TableHead>
-                            <TableHead className="text-right">Female</TableHead>
-                            <TableHead className="text-right">Teens</TableHead>
-                            <TableHead className="text-right">Children</TableHead>
-                            <TableHead className="text-right">First timers</TableHead>
-                            <TableHead className="text-right">Total</TableHead>
-                            <TableHead className="pr-4">Notes</TableHead>
+                            <TableHead className="text-right">Present</TableHead>
+                            <TableHead className="text-right">Absent</TableHead>
+                            <TableHead className="pr-4 text-right">
+                              Total tracked
+                            </TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {attendance.map((record) => (
-                            <TableRow key={record.id}>
+                            <TableRow
+                              key={`${record.serviceType}|${record.serviceDate}`}
+                            >
                               <TableCell className="whitespace-nowrap pl-4 text-sm font-medium text-foreground">
                                 {formatDateShort(record.serviceDate)}
                               </TableCell>
@@ -338,26 +357,14 @@ export function CellsView({
                                   {cellServiceTypeLabel(record.serviceType)}
                                 </Badge>
                               </TableCell>
-                              <TableCell className="text-right text-sm tabular-nums">
-                                {record.maleCount}
+                              <TableCell className="text-right text-sm font-semibold tabular-nums text-emerald-700">
+                                {record.presentCount}
                               </TableCell>
-                              <TableCell className="text-right text-sm tabular-nums">
-                                {record.femaleCount}
+                              <TableCell className="text-right text-sm font-semibold tabular-nums text-rose-700">
+                                {record.absentCount}
                               </TableCell>
-                              <TableCell className="text-right text-sm tabular-nums">
-                                {record.teensCount}
-                              </TableCell>
-                              <TableCell className="text-right text-sm tabular-nums">
-                                {record.childrenCount}
-                              </TableCell>
-                              <TableCell className="text-right text-sm tabular-nums">
-                                {record.firstTimersCount}
-                              </TableCell>
-                              <TableCell className="text-right text-sm font-semibold tabular-nums">
-                                {record.totalCount}
-                              </TableCell>
-                              <TableCell className="max-w-xs pr-4 text-xs text-muted-foreground">
-                                {record.notes ?? "—"}
+                              <TableCell className="pr-4 text-right text-sm tabular-nums">
+                                {record.totalTracked}
                               </TableCell>
                             </TableRow>
                           ))}

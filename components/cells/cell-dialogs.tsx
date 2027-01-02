@@ -22,8 +22,11 @@ import {
   CELL_MEMBER_CATEGORY_OPTIONS,
   CELL_MEMBER_SEX_OPTIONS,
   CELL_SERVICE_TYPE_OPTIONS,
-  type CellAttendanceRecord,
+  cellMemberCategoryLabel,
+  type CellAttendanceSummary,
   type CellMember,
+  type CellMemberAttendanceMark,
+  type CellMemberAttendanceStatus,
   type CellMemberCategory,
   type CellMemberSex,
   type CellServiceType,
@@ -33,17 +36,10 @@ import { todayDateOnly } from "@/lib/validation/common";
 import {
   addCellMemberAction,
   createCellAction,
-  saveCellAttendanceAction,
+  saveCellMemberAttendanceAction,
   updateCellAction,
   updateCellMemberAction,
 } from "@/server/actions/cells";
-
-function parseCount(value: string): number {
-  const trimmed = value.trim();
-  if (trimmed === "") return 0;
-  if (!/^\d+$/.test(trimmed)) return Number.NaN;
-  return Number(trimmed);
-}
 
 export function CreateCellDialog({
   open,
@@ -700,111 +696,135 @@ function EditMemberDialogForm({
   );
 }
 
-export function CellAttendanceDialog({
+function buildStatusMap(
+  members: CellMember[],
+  marks: CellMemberAttendanceMark[],
+  serviceType: CellServiceType,
+  serviceDate: string,
+): Record<string, CellMemberAttendanceStatus> {
+  const statuses: Record<string, CellMemberAttendanceStatus> = {};
+  const memberIds = new Set(members.map((member) => member.id));
+  for (const member of members) {
+    statuses[member.id] = "present";
+  }
+  for (const mark of marks) {
+    if (
+      mark.serviceType === serviceType &&
+      mark.serviceDate === serviceDate &&
+      memberIds.has(mark.memberId)
+    ) {
+      statuses[mark.memberId] = mark.status;
+    }
+  }
+  return statuses;
+}
+
+export function CellAttendanceTrackerDialog({
   cellId,
+  members,
+  marks,
   record,
   open,
   onOpenChange,
 }: {
   cellId: string;
-  record: CellAttendanceRecord | null;
+  members: CellMember[];
+  marks: CellMemberAttendanceMark[];
+  record: CellAttendanceSummary | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   if (!open) return null;
   return (
-    <CellAttendanceDialogForm
+    <CellAttendanceTrackerDialogForm
       cellId={cellId}
+      members={members}
+      marks={marks}
       record={record}
       onOpenChange={onOpenChange}
     />
   );
 }
 
-function CellAttendanceDialogForm({
+function CellAttendanceTrackerDialogForm({
   cellId,
+  members,
+  marks,
   record,
   onOpenChange,
 }: {
   cellId: string;
-  record: CellAttendanceRecord | null;
+  members: CellMember[];
+  marks: CellMemberAttendanceMark[];
+  record: CellAttendanceSummary | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [serviceType, setServiceType] = useState<CellServiceType>(
-    record?.serviceType ?? "sunday_service",
-  );
-  const [serviceDate, setServiceDate] = useState(
-    record?.serviceDate ?? todayDateOnly(),
-  );
-  const [male, setMale] = useState(String(record?.maleCount ?? 0));
-  const [female, setFemale] = useState(String(record?.femaleCount ?? 0));
-  const [teens, setTeens] = useState(String(record?.teensCount ?? 0));
-  const [children, setChildren] = useState(String(record?.childrenCount ?? 0));
-  const [firstTimers, setFirstTimers] = useState(
-    String(record?.firstTimersCount ?? 0),
-  );
-  const [notes, setNotes] = useState(record?.notes ?? "");
+  const initialType = record?.serviceType ?? "sunday_service";
+  const initialDate = record?.serviceDate ?? todayDateOnly();
+  const [serviceType, setServiceType] = useState<CellServiceType>(initialType);
+  const [serviceDate, setServiceDate] = useState(initialDate);
+  const [statuses, setStatuses] = useState<
+    Record<string, CellMemberAttendanceStatus>
+  >(() => buildStatusMap(members, marks, initialType, initialDate));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const parsed = {
-    maleCount: parseCount(male),
-    femaleCount: parseCount(female),
-    teensCount: parseCount(teens),
-    childrenCount: parseCount(children),
-    firstTimersCount: parseCount(firstTimers),
-  };
-  const totalPreview = [
-    parsed.maleCount,
-    parsed.femaleCount,
-    parsed.teensCount,
-    parsed.childrenCount,
-  ].every(Number.isFinite)
-    ? parsed.maleCount + parsed.femaleCount + parsed.teensCount + parsed.childrenCount
-    : null;
+  const presentCount = members.reduce(
+    (sum, member) => sum + (statuses[member.id] === "present" ? 1 : 0),
+    0,
+  );
+  const absentCount = members.length - presentCount;
+
+  function markAll(status: CellMemberAttendanceStatus) {
+    const next: Record<string, CellMemberAttendanceStatus> = {};
+    for (const member of members) next[member.id] = status;
+    setStatuses(next);
+  }
+
+  function setMemberStatus(memberId: string, status: CellMemberAttendanceStatus) {
+    setStatuses((current) => ({ ...current, [memberId]: status }));
+  }
+
+  function changeServiceType(nextType: CellServiceType) {
+    setServiceType(nextType);
+    setStatuses(buildStatusMap(members, marks, nextType, serviceDate));
+  }
+
+  function changeServiceDate(nextDate: string) {
+    setServiceDate(nextDate);
+    setStatuses(buildStatusMap(members, marks, serviceType, nextDate));
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const nextErrors: Record<string, string> = {};
-    if (!Number.isFinite(parsed.maleCount)) nextErrors.maleCount = "Enter a whole number.";
-    if (!Number.isFinite(parsed.femaleCount))
-      nextErrors.femaleCount = "Enter a whole number.";
-    if (!Number.isFinite(parsed.teensCount)) nextErrors.teensCount = "Enter a whole number.";
-    if (!Number.isFinite(parsed.childrenCount))
-      nextErrors.childrenCount = "Enter a whole number.";
-    if (!Number.isFinite(parsed.firstTimersCount)) {
-      nextErrors.firstTimersCount = "Enter a whole number.";
-    } else if ((totalPreview ?? 0) < parsed.firstTimersCount) {
-      nextErrors.firstTimersCount = "First timers cannot exceed the total attendance.";
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors);
-      toast.error("Please check the highlighted attendance fields.");
+    if (members.length === 0) {
+      toast.error("Add members to this cell before tracking attendance.");
       return;
     }
 
     setSaving(true);
     setFieldErrors({});
     try {
-      const result = await saveCellAttendanceAction({
+      const result = await saveCellMemberAttendanceAction({
         cellId,
         serviceType,
         serviceDate,
-        ...parsed,
-        notes,
+        entries: members.map((member) => ({
+          memberId: member.id,
+          status: statuses[member.id] ?? "present",
+        })),
       });
       if (!result.ok) {
         setFieldErrors(result.fieldErrors ?? {});
         toast.error(result.message);
         return;
       }
-      toast.success(result.message ?? "Cell attendance saved.");
+      toast.success(result.message ?? "Attendance summary saved.");
       onOpenChange(false);
       router.refresh();
     } catch {
-      toast.error("Could not save the attendance record. Please try again.");
+      toast.error("Could not save the attendance summary. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -812,13 +832,14 @@ function CellAttendanceDialogForm({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {record ? "Edit cell attendance" : "Record cell attendance"}
+            {record ? "Update attendance summary" : "Track member attendance"}
           </DialogTitle>
           <DialogDescription>
-            Record attendance for Sunday, Wednesday or a special programme by date.
+            Mark each member present or absent for the service. The attendance
+            summary is calculated from these member records.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
@@ -829,8 +850,9 @@ function CellAttendanceDialogForm({
                 id="attendance-service"
                 value={serviceType}
                 onChange={(event) =>
-                  setServiceType(event.target.value as CellServiceType)
+                  changeServiceType(event.target.value as CellServiceType)
                 }
+                disabled={Boolean(record)}
                 className={NATIVE_SELECT_CLASSES}
                 aria-invalid={Boolean(fieldErrors.serviceType)}
               >
@@ -848,64 +870,119 @@ function CellAttendanceDialogForm({
                 id="attendance-date"
                 type="date"
                 value={serviceDate}
-                onChange={(event) => setServiceDate(event.target.value)}
+                onChange={(event) => changeServiceDate(event.target.value)}
+                disabled={Boolean(record)}
                 aria-invalid={Boolean(fieldErrors.serviceDate)}
               />
               <FieldError message={fieldErrors.serviceDate} />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {(
-              [
-                ["male", "Male", male, setMale, fieldErrors.maleCount],
-                ["female", "Female", female, setFemale, fieldErrors.femaleCount],
-                ["teens", "Teens", teens, setTeens, fieldErrors.teensCount],
-                ["children", "Children", children, setChildren, fieldErrors.childrenCount],
-                [
-                  "first-timers",
-                  "First timers",
-                  firstTimers,
-                  setFirstTimers,
-                  fieldErrors.firstTimersCount,
-                ],
-              ] as const
-            ).map(([id, label, value, setter, error]) => (
-              <div key={id} className="space-y-2">
-                <Label htmlFor={`attendance-${id}`}>{label}</Label>
-                <Input
-                  id={`attendance-${id}`}
-                  type="number"
-                  min={0}
-                  step={1}
-                  inputMode="numeric"
-                  value={value}
-                  onChange={(event) => setter(event.target.value)}
-                  aria-invalid={Boolean(error)}
-                />
-                <FieldError message={error} />
+          {record ? (
+            <p className="text-xs text-muted-foreground">
+              Delete this summary and track the service again if you need to
+              change the service type or date.
+            </p>
+          ) : null}
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-700">
+                Present
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-emerald-900">
+                {presentCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-rose-700">
+                Absent
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-rose-900">
+                {absentCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                Members
+              </p>
+              <p className="text-lg font-semibold tabular-nums text-foreground">
+                {members.length}
+              </p>
+            </div>
+          </div>
+
+          {members.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-xs text-muted-foreground">
+              No members have been added to this cell yet. Add members first,
+              then track each member&apos;s attendance.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label>Members</Label>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => markAll("present")}
+                  >
+                    Mark all present
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => markAll("absent")}
+                  >
+                    Mark all absent
+                  </Button>
+                </div>
               </div>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
-            <span className="text-muted-foreground">Total attendance</span>
-            <span className="font-semibold text-foreground">
-              {totalPreview === null ? "—" : totalPreview}
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="attendance-notes">Notes (optional)</Label>
-            <Textarea
-              id="attendance-notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={2}
-              aria-invalid={Boolean(fieldErrors.notes)}
-            />
-            <FieldError message={fieldErrors.notes} />
-          </div>
+              <div className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                {members.map((member) => {
+                  const status = statuses[member.id] ?? "present";
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">
+                          {member.fullName}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {cellMemberCategoryLabel(member.category)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={status === "present" ? "default" : "outline"}
+                          onClick={() => setMemberStatus(member.id, "present")}
+                        >
+                          Present
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={
+                            status === "absent" ? "destructive" : "outline"
+                          }
+                          onClick={() => setMemberStatus(member.id, "absent")}
+                        >
+                          Absent
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <FieldError message={fieldErrors.entries} />
+            </div>
+          )}
 
           <DialogFooter>
             <Button
@@ -916,13 +993,13 @@ function CellAttendanceDialogForm({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || members.length === 0}>
               {saving ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
                 <Save className="size-4" />
               )}
-              {saving ? "Saving…" : record ? "Save changes" : "Record attendance"}
+              {saving ? "Saving…" : "Save attendance summary"}
             </Button>
           </DialogFooter>
         </form>

@@ -89,26 +89,41 @@ export type CellMember = {
   category: CellMemberCategory | null;
   occupation: string | null;
   notes: string | null;
+  confirmedAt: string | null;
+  confirmedByName: string | null;
+  verifiedAt: string | null;
+  verifiedByName: string | null;
   createdAt: string;
 };
 
-export type CellAttendanceRecord = {
-  id: string;
+export const CELL_MEMBER_ATTENDANCE_STATUS_VALUES = [
+  "present",
+  "absent",
+] as const;
+
+export type CellMemberAttendanceStatus =
+  (typeof CELL_MEMBER_ATTENDANCE_STATUS_VALUES)[number];
+
+export type CellAttendanceSummary = {
   cellId: string;
   serviceType: CellServiceType;
   serviceDate: string;
-  maleCount: number;
-  femaleCount: number;
-  teensCount: number;
-  childrenCount: number;
-  firstTimersCount: number;
-  totalCount: number;
-  notes: string | null;
+  presentCount: number;
+  absentCount: number;
+  totalTracked: number;
   updatedAt: string;
+};
+
+export type CellMemberAttendanceMark = {
+  memberId: string;
+  serviceType: CellServiceType;
+  serviceDate: string;
+  status: CellMemberAttendanceStatus;
 };
 
 export type CellDetail = {
   cell: CellSummary;
   members: CellMember[];
-  attendance: CellAttendanceRecord[];
+  attendance: CellAttendanceSummary[];
+  memberAttendance: CellMemberAttendanceMark[];
 };
