@@ -152,10 +152,10 @@ export default async function ReportsPage({
       module: "evangelism",
       label: "Evangelism & Follow-up",
       permitted: canEvangelism,
-      note: "Contacts and open follow-up assignments.",
+      note: "New people met during outreach and open member follow-ups.",
       metrics: [
-        { label: "Registered Contacts", value: evContactsRes.count ?? 0 },
-        { label: "Open Follow-ups", value: evFollowUpsRes.count ?? 0 },
+        { label: "New People", value: evContactsRes.count ?? 0 },
+        { label: "Open Member Follow-ups", value: evFollowUpsRes.count ?? 0 },
       ],
     },
     {

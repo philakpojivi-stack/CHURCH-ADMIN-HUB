@@ -198,11 +198,11 @@ export async function runPermissionAwareAiQuery({
     const totalContacts = contactsRes.count ?? 0;
     const overdue = overdueRes.count ?? 0;
     facts.push(
-      `Evangelism: ${totalContacts} registered contact(s); ${overdue} overdue follow-up assignment(s) as of ${todayIso}.`,
+      `Evangelism: ${totalContacts} new person/people met during outreach; ${overdue} overdue member follow-up assignment(s) as of ${todayIso}.`,
     );
     if (overdue > 0) {
       recommendations.push(
-        `Review the ${overdue} overdue follow-up assignment(s) in the Evangelism Follow-ups queue.`,
+        `Review the ${overdue} overdue member follow-up assignment(s) in Evangelism & Follow-up.`,
       );
     }
     sources.push({

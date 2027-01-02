@@ -8,6 +8,7 @@ This document summarises the tables, settings keys, helper functions and retenti
 - `20261230000012_ai_assistant.sql`
 - `20261230000013_settings_and_hardening.sql`
 - `20261230000014_workspace_defaults.sql`
+- `20270109000025_evangelism_new_people.sql` (Evangelism New People, Call/Text and push to Cell Ministry; see Stage 4 below)
 
 All tables have `uuid` primary keys (`gen_random_uuid()`), `timestamptz` audit timestamps where applicable, Row Level Security enabled, `anon` access revoked, and appropriate `authenticated` grants limited by permission-checked policies. The migration SQL remains the source of truth for column constraints and policy predicates.
 
@@ -16,9 +17,10 @@ All tables have `uuid` primary keys (`gen_random_uuid()`), `timestamptz` audit t
 | Table | Purpose | Key relationships / rules |
 | --- | --- | --- |
 | `evangelism_activities` | Outreach activities and events | Links to programmes/outreach metadata; audited |
-| `evangelism_contacts` | People contacted through evangelism | `person_id → persons.id`; contact method, response, interest level, status, assigned follow-up user, next follow-up date |
-| `follow_up_assignments` | Follow-up work assigned to administrators | Links contact + assignee; status (`assigned`, `in_progress`, `completed`, `cancelled`); due dates drive overdue views and dashboard counts |
-| `follow_up_records` | Follow-up contact history | Append-style history linked to assignments/contacts |
+| `evangelism_contacts` | New people met through evangelism outreach | Own `full_name` (required), `phone`, `email`; nullable `person_id → persons.id` linked when pushed to Cell Ministry; contact method, response, interest level, status; push metadata (`pushed_to_cell_at`, `pushed_to_cell_by`, `pushed_cell_id`); legacy assigned follow-up/next follow-up columns retained |
+| `follow_up_assignments` | Member follow-up work assigned to administrators | Links a church member (`person_id → persons.id`, normally a Cell Ministry member) + assignee; status (`assigned`, `in_progress`, `completed`, `cancelled`); due dates drive overdue views and dashboard counts |
+| `follow_up_records` | Member follow-up outcomes | Append-style history linked to assignments/people |
+| `cell_members.evangelism_contact_id` | Source outreach contact for a pushed member | Unique partial index; `push_evangelism_contact_to_cell(p_contact_id, p_cell_id)` requires `evangelism.manage`, `cells.register_members` and manageable cell, reuses/creates the central person, adds the cell member and updates the contact; deleting the member clears the contact push markers |
 | `baptism_candidates` | People being prepared for baptism | `person_id → persons.id`; status and notes; no spiritual eligibility inference |
 | `baptism_sessions` | Scheduled baptism services | Session date, location, status |
 | `baptism_registrations` | Candidate registration for a session | Unique candidate/session registration; attendance/completion tracking |

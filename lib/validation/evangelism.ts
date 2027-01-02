@@ -22,6 +22,30 @@ const optionalUuid = z
   .optional()
   .default("");
 
+const optionalPhone = z
+  .string()
+  .trim()
+  .max(30, "Phone number is too long.")
+  .regex(/^[0-9+()\-\s]*$/, "Phone number contains invalid characters.")
+  .refine(
+    (v) => v === "" || v.replace(/\D/g, "").length >= 7,
+    "Enter a valid phone number.",
+  )
+  .optional()
+  .default("");
+
+const optionalEmail = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, "Email address is too long.")
+  .refine(
+    (v) => v === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+    "Enter a valid email address.",
+  )
+  .optional()
+  .default("");
+
 export const evangelismActivitySchema = z.object({
   id: z.string().uuid().optional(),
   activityName: z.string().trim().min(2, "Enter an activity name.").max(180),
@@ -49,7 +73,13 @@ export const evangelismActivitySchema = z.object({
 
 export const evangelismContactSchema = z.object({
   id: z.string().uuid().optional(),
-  personId: z.string().uuid("Select a person."),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter the person's full name.")
+    .max(120, "Name is too long."),
+  phone: optionalPhone,
+  email: optionalEmail,
   activityId: optionalUuid,
   contactDate: z
     .string()
@@ -71,8 +101,6 @@ export const evangelismContactSchema = z.object({
     "not_interested",
     "already_connected",
   ]),
-  assignedFollowUpUser: optionalUuid,
-  nextFollowUpDate: optionalDate,
   status: z.enum([
     "new_contact",
     "follow_up_required",
@@ -84,10 +112,14 @@ export const evangelismContactSchema = z.object({
   notes: optionalText(2000),
 });
 
+export const pushEvangelismContactSchema = z.object({
+  contactId: z.string().uuid("Invalid contact reference."),
+  cellId: z.string().uuid("Select a cell."),
+});
+
 export const followUpAssignmentSchema = z.object({
   id: z.string().uuid().optional(),
-  personId: z.string().uuid("Select a person."),
-  evangelismContactId: optionalUuid,
+  personId: z.string().uuid("Select a church member."),
   assignedTo: z.string().uuid("Select an assignee."),
   assignmentDate: z
     .string()
@@ -102,8 +134,7 @@ export const followUpAssignmentSchema = z.object({
 });
 
 export const followUpRecordSchema = z.object({
-  personId: z.string().uuid("Select a person."),
-  evangelismContactId: optionalUuid,
+  personId: z.string().uuid("Select a church member."),
   assignmentId: optionalUuid,
   followUpDate: z
     .string()
@@ -122,16 +153,4 @@ export const followUpRecordSchema = z.object({
   nextAction: optionalText(1000),
   nextActionDate: optionalDate,
   markAssignmentCompleted: z.boolean().optional().default(false),
-  updateContactStatus: z
-    .enum([
-      "",
-      "new_contact",
-      "follow_up_required",
-      "follow_up_in_progress",
-      "connected",
-      "referred",
-      "closed",
-    ])
-    .optional()
-    .default(""),
 });

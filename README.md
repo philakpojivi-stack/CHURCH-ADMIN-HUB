@@ -7,7 +7,7 @@ Built from the approved Development Blueprint and Implementation Plan. The appli
 - **Stage 1 - Foundation:** application shell, brand design system, private authentication, role-based access control, PostgreSQL Row Level Security (RLS), append-only audit logs and administrator provisioning.
 - **Stage 2 - Core Administration:** People & Membership and General Administration.
 - **Stage 3 - Church Attendance:** service types, service sessions, attendance registers, register verification workflow, attendance reporting and export.
-- **Stage 4 - Evangelism & Baptism:** outreach activities/contacts, follow-up assignments and records, baptism candidates/sessions/registrations/records.
+- **Stage 4 - Evangelism & Baptism:** outreach activities and new people met, Call/Text actions, push to Cell Ministry membership, member follow-up assignments and records, baptism candidates/sessions/registrations/records.
 - **Stage 5 - Loveworld Foundation School:** classes, students, lessons, attendance, assessments, completions and graduates.
 - **Stage 6 - Operations, Reporting & AI:** programmes, tasks, documents, notifications, saved reports, CSV/print exports and the permission-aware AI Administrative Assistant.
 - **Stage 7 - Settings & Launch Readiness:** live System Settings workspace, service type management, attendance and Foundation School defaults, notification and AI toggles, data-retention guidance plus UAT/security/backup launch documentation.
@@ -48,7 +48,7 @@ Built from the approved Development Blueprint and Implementation Plan. The appli
 
 ### Stage 4 - Evangelism and Baptism
 
-- **Evangelism (`/evangelism`)**: activities, contacts, follow-up assignments/records and overdue follow-up views.
+- **Evangelism (`/evangelism`)**: activities, **New People** met during outreach (name, phone, email and outreach details without needing an existing People record), one-tap **Call/Text** buttons (`tel:`/`sms:`), and **Push to Cell Ministry** for people who start attending. Cell Leaders with a manageable cell can push a contact into Cell Ministry: the app creates or reuses the linked central person, adds the cell member, marks the contact connected and records push metadata (cleared if the member is later removed). **Member Follow-up** is only for Cell Ministry members, with assignments, outcomes and overdue views. Migration `0025` adds these capabilities.
 - **Baptism (`/baptism`)**: candidates, sessions, registrations and completion records with separate permissions for recording, verification and completion. Tracking is administrative only and does not infer spiritual eligibility.
 
 ### Stage 3 - Church Attendance

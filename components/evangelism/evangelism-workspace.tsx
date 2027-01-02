@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   ClipboardList,
   MapPin,
   Pencil,
@@ -14,6 +15,7 @@ import {
 import { toast } from "sonner";
 
 import { PersonReference } from "@/components/people/person-reference";
+import { PhoneActions } from "@/components/people/phone-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +68,7 @@ import type {
   EvangelismActivityRow,
   EvangelismActivityStatus,
   EvangelismActivityType,
+  EvangelismCellOption,
   EvangelismContactMethod,
   EvangelismContactRow,
   EvangelismContactStatus,
@@ -73,23 +76,19 @@ import type {
   EvangelismOverviewStats,
   FollowUpAssignmentRow,
   FollowUpAssignmentStatus,
+  FollowUpMemberOption,
   FollowUpMethod,
   FollowUpRecordRow,
   UserOption,
 } from "@/lib/evangelism-types";
 import { formatDateShort } from "@/lib/format";
 import {
+  pushEvangelismContactToCellAction,
   recordFollowUpOutcomeAction,
   saveEvangelismActivityAction,
   saveEvangelismContactAction,
   saveFollowUpAssignmentAction,
 } from "@/server/actions/evangelism";
-
-type PersonOption = {
-  id: string;
-  fullName: string;
-  phone: string | null;
-};
 
 type TabKey = "overview" | "activities" | "contacts" | "followups";
 
@@ -99,8 +98,10 @@ type Props = {
   assignments: FollowUpAssignmentRow[];
   followUpRecords: FollowUpRecordRow[];
   stats: EvangelismOverviewStats;
-  people: PersonOption[];
+  members: FollowUpMemberOption[];
   users: UserOption[];
+  pushCells: EvangelismCellOption[];
+  canPushToCellMinistry: boolean;
   canViewPeople: boolean;
   canManage: boolean;
   canAssignFollowUp: boolean;
@@ -110,8 +111,8 @@ type Props = {
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "overview", label: "Overview" },
   { key: "activities", label: "Activities" },
-  { key: "contacts", label: "Contacts" },
-  { key: "followups", label: "Follow-ups & Queue" },
+  { key: "contacts", label: "New People" },
+  { key: "followups", label: "Member Follow-up" },
 ];
 
 export function EvangelismWorkspace({
@@ -120,8 +121,10 @@ export function EvangelismWorkspace({
   assignments,
   followUpRecords,
   stats,
-  people,
+  members,
   users,
+  pushCells,
+  canPushToCellMinistry,
   canViewPeople,
   canManage,
   canAssignFollowUp,
@@ -144,16 +147,19 @@ export function EvangelismWorkspace({
   const [assignmentOpen, setAssignmentOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] =
     useState<FollowUpAssignmentRow | null>(null);
-  const [presetContactForAssignment, setPresetContactForAssignment] =
-    useState<EvangelismContactRow | null>(null);
 
   const [outcomeOpen, setOutcomeOpen] = useState(false);
   const [outcomeTarget, setOutcomeTarget] = useState<{
     personId: string;
     personName: string;
-    contactId?: string;
+    personPhone?: string | null;
     assignmentId?: string;
   } | null>(null);
+
+  const [pushOpen, setPushOpen] = useState(false);
+  const [pushTarget, setPushTarget] = useState<EvangelismContactRow | null>(
+    null,
+  );
 
   const needle = search.trim().toLowerCase();
 
@@ -194,6 +200,16 @@ export function EvangelismWorkspace({
   function switchTab(next: TabKey) {
     setTab(next);
     setStatusFilter("all");
+  }
+
+  function openOutcome(target: {
+    personId: string;
+    personName: string;
+    personPhone?: string | null;
+    assignmentId?: string;
+  }) {
+    setOutcomeTarget(target);
+    setOutcomeOpen(true);
   }
 
   return (
@@ -239,7 +255,7 @@ export function EvangelismWorkspace({
                 }}
               >
                 <UserPlus className="mr-1.5 size-4" />
-                Register contact
+                Add new person
               </Button>
             </>
           )}
@@ -249,7 +265,6 @@ export function EvangelismWorkspace({
               size="sm"
               onClick={() => {
                 setEditingAssignment(null);
-                setPresetContactForAssignment(null);
                 setAssignmentOpen(true);
               }}
             >
@@ -275,16 +290,27 @@ export function EvangelismWorkspace({
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Registered contacts</CardDescription>
+                <CardDescription>New people reached</CardDescription>
                 <CardTitle className="text-2xl">{stats.totalContacts}</CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Linked to central people register
+                Registered from outreach
               </CardContent>
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Open follow-ups</CardDescription>
+                <CardDescription>In Cell Ministry</CardDescription>
+                <CardTitle className="text-2xl">
+                  {stats.inCellMinistryCount}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                Pushed into cell membership
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Open member follow-ups</CardDescription>
                 <CardTitle className="text-2xl">{stats.openFollowUps}</CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
@@ -297,15 +323,6 @@ export function EvangelismWorkspace({
                 )}
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Connected contacts</CardDescription>
-                <CardTitle className="text-2xl">{stats.connectedCount}</CardTitle>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground">
-                Status marked as Connected
-              </CardContent>
-            </Card>
           </div>
 
           {overdueAssignments.length > 0 && (
@@ -313,10 +330,11 @@ export function EvangelismWorkspace({
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base text-amber-900">
                   <AlertTriangle className="size-4 text-amber-700" />
-                  Overdue follow-up queue ({overdueAssignments.length})
+                  Overdue member follow-up queue ({overdueAssignments.length})
                 </CardTitle>
                 <CardDescription>
-                  Assignments whose due date has passed without completion.
+                  Member follow-up assignments whose due date has passed
+                  without completion.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -325,31 +343,40 @@ export function EvangelismWorkspace({
                     key={a.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-white px-3 py-2 text-sm"
                   >
-                    <div>
-                      <PersonReference
-                        personId={a.personId}
-                        canViewPeople={canViewPeople}
-                      >
-                        {a.personName}
-                      </PersonReference>
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        Assigned to {a.assignedToName ?? "Unassigned"} · Due{" "}
-                        {a.dueDate ? formatDateShort(a.dueDate) : "—"}
-                      </span>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PersonReference
+                          personId={a.personId}
+                          canViewPeople={canViewPeople}
+                        >
+                          {a.personName}
+                        </PersonReference>
+                        {a.personPhone ? (
+                          <span className="text-xs text-muted-foreground">
+                            {a.personPhone}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PhoneActions phone={a.personPhone} />
+                        <span className="text-xs text-muted-foreground">
+                          Assigned to {a.assignedToName ?? "Unassigned"} · Due{" "}
+                          {a.dueDate ? formatDateShort(a.dueDate) : "—"}
+                        </span>
+                      </div>
                     </div>
                     {(canAssignFollowUp || canManage) && (
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => {
-                          setOutcomeTarget({
+                        onClick={() =>
+                          openOutcome({
                             personId: a.personId,
                             personName: a.personName,
-                            contactId: a.evangelismContactId ?? undefined,
+                            personPhone: a.personPhone,
                             assignmentId: a.id,
-                          });
-                          setOutcomeOpen(true);
-                        }}
+                          })
+                        }
                       >
                         Record outcome
                       </Button>
@@ -399,8 +426,12 @@ export function EvangelismWorkspace({
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Recent follow-up outcomes</CardTitle>
-                <CardDescription>Latest documented follow-up calls & visits</CardDescription>
+                <CardTitle className="text-base">
+                  Recent member follow-up outcomes
+                </CardTitle>
+                <CardDescription>
+                  Latest documented follow-ups for church members
+                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 {followUpRecords.length === 0 ? (
@@ -487,7 +518,8 @@ export function EvangelismWorkspace({
           <CardHeader>
             <CardTitle className="text-base">Evangelism Activities</CardTitle>
             <CardDescription>
-              Outreaches, cell evangelism, crusades and follow-up campaigns.
+              Outreaches, cell evangelism, crusades and other outreach events
+              where new people are met.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -558,31 +590,34 @@ export function EvangelismWorkspace({
         </Card>
       )}
 
-      {/* Contacts Tab */}
+      {/* New People Tab (Evangelism contacts) */}
       {tab === "contacts" && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Evangelism Contacts</CardTitle>
+            <CardTitle className="text-base">
+              New People from Outreach
+            </CardTitle>
             <CardDescription>
-              Contacts linked to the central people register. Statuses record
-              administrative follow-up progress only.
+              New people met during evangelism who are not yet church members.
+              Call or text them, and push them into Cell Ministry when they
+              start coming to church.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {filteredContacts.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">
-                No matching contacts found.
+                No matching new people found.
               </p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Person</TableHead>
+                    <TableHead>New person</TableHead>
                     <TableHead>Activity</TableHead>
                     <TableHead>Contact Date</TableHead>
                     <TableHead>Method / Interest</TableHead>
-                    <TableHead>Follow-up Owner</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Cell Ministry</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -590,17 +625,22 @@ export function EvangelismWorkspace({
                   {filteredContacts.map((c) => (
                     <TableRow key={c.id}>
                       <TableCell>
-                        <PersonReference
-                          personId={c.personId}
-                          canViewPeople={canViewPeople}
-                        >
-                          {c.personName}
-                        </PersonReference>
-                        {c.personPhone && (
+                        {c.personId ? (
+                          <PersonReference
+                            personId={c.personId}
+                            canViewPeople={canViewPeople}
+                          >
+                            {c.personName}
+                          </PersonReference>
+                        ) : (
+                          <span className="font-medium">{c.personName}</span>
+                        )}
+                        {c.personPhone ? (
                           <div className="text-xs text-muted-foreground">
                             {c.personPhone}
                           </div>
-                        )}
+                        ) : null}
+                        <PhoneActions phone={c.personPhone} className="mt-1" />
                       </TableCell>
                       <TableCell>{c.activityName ?? "Direct contact"}</TableCell>
                       <TableCell>{formatDateShort(c.contactDate)}</TableCell>
@@ -611,14 +651,6 @@ export function EvangelismWorkspace({
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div>{c.assignedFollowUpUserName ?? "Unassigned"}</div>
-                        {c.nextFollowUpDate && (
-                          <div className="text-xs text-muted-foreground">
-                            Next: {formatDateShort(c.nextFollowUpDate)}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell>
                         <Badge
                           variant="outline"
                           className={CONTACT_STATUS_BADGE[c.status]}
@@ -626,37 +658,43 @@ export function EvangelismWorkspace({
                           {CONTACT_STATUS_LABELS[c.status]}
                         </Badge>
                       </TableCell>
+                      <TableCell>
+                        {c.pushedToCellAt ? (
+                          <div className="space-y-1">
+                            <Badge
+                              variant="outline"
+                              className="border-emerald-200 bg-emerald-50 text-emerald-700"
+                            >
+                              In Cell Ministry
+                            </Badge>
+                            <div className="text-xs text-muted-foreground">
+                              {c.pushedCellName ?? "Cell member"} ·{" "}
+                              {formatDateShort(c.pushedToCellAt)}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            Not yet
+                          </span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          {(canAssignFollowUp || canManage) && (
-                            <>
+                        <div className="flex flex-wrap items-center justify-end gap-1">
+                          {canPushToCellMinistry &&
+                            canManage &&
+                            !c.pushedToCellAt && (
                               <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => {
-                                  setEditingAssignment(null);
-                                  setPresetContactForAssignment(c);
-                                  setAssignmentOpen(true);
+                                  setPushTarget(c);
+                                  setPushOpen(true);
                                 }}
                               >
-                                Assign
+                                <ArrowRight className="size-3.5" />
+                                Push to Cell
                               </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setOutcomeTarget({
-                                    personId: c.personId,
-                                    personName: c.personName,
-                                    contactId: c.id,
-                                  });
-                                  setOutcomeOpen(true);
-                                }}
-                              >
-                                Outcome
-                              </Button>
-                            </>
-                          )}
+                            )}
                           {canManage && (
                             <Button
                               variant="ghost"
@@ -680,26 +718,30 @@ export function EvangelismWorkspace({
         </Card>
       )}
 
-      {/* Follow-ups & Queue Tab */}
+      {/* Member Follow-up Tab */}
       {tab === "followups" && (
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Follow-up Assignments</CardTitle>
+              <CardTitle className="text-base">
+                Member Follow-up Assignments
+              </CardTitle>
               <CardDescription>
-                Assigned follow-up tasks, due dates and completion status.
+                Follow-up tasks for church members. Members come from Cell
+                Ministry.
               </CardDescription>
             </CardHeader>
             <CardContent>
               {assignments.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  No follow-up assignments yet.
+                  No member follow-up assignments yet. Use Assign follow-up to
+                  schedule one for a cell member.
                 </p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Person</TableHead>
+                      <TableHead>Member</TableHead>
                       <TableHead>Assigned To</TableHead>
                       <TableHead>Assigned</TableHead>
                       <TableHead>Due Date</TableHead>
@@ -713,6 +755,7 @@ export function EvangelismWorkspace({
                         (a) =>
                           !needle ||
                           a.personName.toLowerCase().includes(needle) ||
+                          (a.personPhone ?? "").toLowerCase().includes(needle) ||
                           (a.assignedToName ?? "").toLowerCase().includes(needle),
                       )
                       .map((a) => {
@@ -730,6 +773,15 @@ export function EvangelismWorkspace({
                               >
                                 {a.personName}
                               </PersonReference>
+                              {a.personPhone ? (
+                                <div className="text-xs text-muted-foreground">
+                                  {a.personPhone}
+                                </div>
+                              ) : null}
+                              <PhoneActions
+                                phone={a.personPhone}
+                                className="mt-1"
+                              />
                             </TableCell>
                             <TableCell>{a.assignedToName ?? "—"}</TableCell>
                             <TableCell>{formatDateShort(a.assignmentDate)}</TableCell>
@@ -763,16 +815,14 @@ export function EvangelismWorkspace({
                                   <Button
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => {
-                                      setOutcomeTarget({
+                                    onClick={() =>
+                                      openOutcome({
                                         personId: a.personId,
                                         personName: a.personName,
-                                        contactId:
-                                          a.evangelismContactId ?? undefined,
+                                        personPhone: a.personPhone,
                                         assignmentId: a.id,
-                                      });
-                                      setOutcomeOpen(true);
-                                    }}
+                                      })
+                                    }
                                   >
                                     Record outcome
                                   </Button>
@@ -781,7 +831,6 @@ export function EvangelismWorkspace({
                                     size="icon"
                                     onClick={() => {
                                       setEditingAssignment(a);
-                                      setPresetContactForAssignment(null);
                                       setAssignmentOpen(true);
                                     }}
                                   >
@@ -801,9 +850,12 @@ export function EvangelismWorkspace({
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Follow-up History</CardTitle>
+              <CardTitle className="text-base">
+                Member Follow-up History
+              </CardTitle>
               <CardDescription>
-                Chronological log of recorded follow-up outcomes and next actions.
+                Chronological log of recorded follow-up outcomes and next
+                actions for church members.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -815,7 +867,7 @@ export function EvangelismWorkspace({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Person</TableHead>
+                      <TableHead>Member</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead>Method</TableHead>
                       <TableHead>Outcome</TableHead>
@@ -833,9 +885,20 @@ export function EvangelismWorkspace({
                           >
                             {r.personName}
                           </PersonReference>
+                          {r.personPhone ? (
+                            <div className="text-xs text-muted-foreground">
+                              {r.personPhone}
+                            </div>
+                          ) : null}
+                          <PhoneActions
+                            phone={r.personPhone}
+                            className="mt-1"
+                          />
                         </TableCell>
                         <TableCell>{formatDateShort(r.followUpDate)}</TableCell>
-                        <TableCell>{FOLLOW_UP_METHOD_LABELS[r.followUpMethod]}</TableCell>
+                        <TableCell>
+                          {FOLLOW_UP_METHOD_LABELS[r.followUpMethod]}
+                        </TableCell>
                         <TableCell className="max-w-xs whitespace-normal">
                           {r.outcome}
                         </TableCell>
@@ -872,24 +935,17 @@ export function EvangelismWorkspace({
         open={contactOpen}
         onOpenChange={setContactOpen}
         contact={editingContact}
-        people={people}
         activities={activities}
-        users={users}
         todayIso={todayIso}
         onSaved={() => router.refresh()}
       />
 
       <AssignmentDialog
-        key={
-          editingAssignment?.id ??
-          presetContactForAssignment?.id ??
-          (assignmentOpen ? "new-asg" : "closed-asg")
-        }
+        key={editingAssignment?.id ?? (assignmentOpen ? "new-asg" : "closed-asg")}
         open={assignmentOpen}
         onOpenChange={setAssignmentOpen}
         assignment={editingAssignment}
-        presetContact={presetContactForAssignment}
-        people={people}
+        members={members}
         users={users}
         todayIso={todayIso}
         onSaved={() => router.refresh()}
@@ -905,6 +961,18 @@ export function EvangelismWorkspace({
         onOpenChange={setOutcomeOpen}
         target={outcomeTarget}
         todayIso={todayIso}
+        onSaved={() => router.refresh()}
+      />
+
+      <PushToCellDialog
+        key={pushTarget?.id ?? "closed-push"}
+        open={pushOpen}
+        onOpenChange={(v) => {
+          setPushOpen(v);
+          if (!v) setPushTarget(null);
+        }}
+        contact={pushTarget}
+        cells={pushCells}
         onSaved={() => router.refresh()}
       />
     </div>
@@ -1113,23 +1181,21 @@ function ContactDialog({
   open,
   onOpenChange,
   contact,
-  people,
   activities,
-  users,
   todayIso,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   contact: EvangelismContactRow | null;
-  people: PersonOption[];
   activities: EvangelismActivityRow[];
-  users: UserOption[];
   todayIso: string;
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
-  const [personId, setPersonId] = useState(contact?.personId ?? "");
+  const [fullName, setFullName] = useState(contact?.personName ?? "");
+  const [phone, setPhone] = useState(contact?.personPhone ?? "");
+  const [email, setEmail] = useState(contact?.personEmail ?? "");
   const [activityId, setActivityId] = useState(contact?.activityId ?? "");
   const [contactDate, setContactDate] = useState(
     contact?.contactDate ?? todayIso,
@@ -1143,12 +1209,6 @@ function ContactDialog({
   const [status, setStatus] = useState<EvangelismContactStatus>(
     contact?.status ?? "new_contact",
   );
-  const [assignedFollowUpUser, setAssignedFollowUpUser] = useState(
-    contact?.assignedFollowUpUser ?? "",
-  );
-  const [nextFollowUpDate, setNextFollowUpDate] = useState(
-    contact?.nextFollowUpDate ?? "",
-  );
   const [response, setResponse] = useState(contact?.response ?? "");
   const [notes, setNotes] = useState(contact?.notes ?? "");
 
@@ -1157,14 +1217,14 @@ function ContactDialog({
     startTransition(async () => {
       const res = await saveEvangelismContactAction({
         id: contact?.id,
-        personId,
+        fullName,
+        phone,
+        email,
         activityId,
         contactDate,
         contactMethod,
         response,
         interestLevel,
-        assignedFollowUpUser,
-        nextFollowUpDate,
         status,
         notes,
       });
@@ -1172,7 +1232,7 @@ function ContactDialog({
         toast.error(res.message);
         return;
       }
-      toast.success(res.message ?? "Contact saved.");
+      toast.success(res.message ?? "New person saved.");
       onOpenChange(false);
       onSaved();
     });
@@ -1183,27 +1243,45 @@ function ContactDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {contact ? "Edit evangelism contact" : "Register evangelism contact"}
+            {contact ? "Edit new person" : "Add new person from outreach"}
           </DialogTitle>
           <DialogDescription>
-            Link a person from the central register to an evangelism contact.
+            Capture someone met during evangelism. They can be pushed into Cell
+            Ministry when they start coming to church.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label>Person</Label>
-            <Select value={personId} onValueChange={setPersonId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a person..." />
-              </SelectTrigger>
-              <SelectContent>
-                {people.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.fullName} {p.phone ? `(${p.phone})` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="con-name">Full name</Label>
+            <Input
+              id="con-name"
+              required
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="e.g. Grace Adebayo"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="con-phone">Phone number</Label>
+              <Input
+                id="con-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. 08012345678"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="con-email">Email (optional)</Label>
+              <Input
+                id="con-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Optional email"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -1278,51 +1356,19 @@ function ContactDialog({
               </Select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Contact status</Label>
-              <Select
-                value={status}
-                onValueChange={(v) => setStatus(v as EvangelismContactStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(CONTACT_STATUS_LABELS).map(([k, l]) => (
-                    <SelectItem key={k} value={k}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="con-next">Next follow-up date</Label>
-              <Input
-                id="con-next"
-                type="date"
-                value={nextFollowUpDate}
-                onChange={(e) => setNextFollowUpDate(e.target.value)}
-              />
-            </div>
-          </div>
           <div className="space-y-1.5">
-            <Label>Follow-up owner (optional)</Label>
+            <Label>Outreach status</Label>
             <Select
-              value={assignedFollowUpUser || "none"}
-              onValueChange={(v) =>
-                setAssignedFollowUpUser(v === "none" ? "" : v)
-              }
+              value={status}
+              onValueChange={(v) => setStatus(v as EvangelismContactStatus)}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">Unassigned</SelectItem>
-                {users.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.fullName}
+                {Object.entries(CONTACT_STATUS_LABELS).map(([k, l]) => (
+                  <SelectItem key={k} value={k}>
+                    {l}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1355,8 +1401,8 @@ function ContactDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={pending || !personId}>
-              {pending ? "Saving..." : "Save contact"}
+            <Button type="submit" disabled={pending || !fullName.trim()}>
+              {pending ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </form>
@@ -1369,8 +1415,7 @@ function AssignmentDialog({
   open,
   onOpenChange,
   assignment,
-  presetContact,
-  people,
+  members,
   users,
   todayIso,
   onSaved,
@@ -1378,16 +1423,13 @@ function AssignmentDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   assignment: FollowUpAssignmentRow | null;
-  presetContact: EvangelismContactRow | null;
-  people: PersonOption[];
+  members: FollowUpMemberOption[];
   users: UserOption[];
   todayIso: string;
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
-  const [personId, setPersonId] = useState(
-    assignment?.personId ?? presetContact?.personId ?? "",
-  );
+  const [personId, setPersonId] = useState(assignment?.personId ?? "");
   const [assignedTo, setAssignedTo] = useState(assignment?.assignedTo ?? "");
   const [assignmentDate, setAssignmentDate] = useState(
     assignment?.assignmentDate ?? todayIso,
@@ -1404,8 +1446,6 @@ function AssignmentDialog({
       const res = await saveFollowUpAssignmentAction({
         id: assignment?.id,
         personId,
-        evangelismContactId:
-          assignment?.evangelismContactId ?? presetContact?.id ?? "",
         assignedTo,
         assignmentDate,
         dueDate,
@@ -1427,32 +1467,55 @@ function AssignmentDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {assignment ? "Update follow-up assignment" : "Assign follow-up"}
+            {assignment ? "Update member follow-up" : "Assign member follow-up"}
           </DialogTitle>
           <DialogDescription>
-            Assign a team member and set a due date for follow-up.
+            Follow-up is for church members in Cell Ministry. Assign a team
+            member and set a due date.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>Person</Label>
-            <Select
-              value={personId}
-              onValueChange={setPersonId}
-              disabled={Boolean(assignment || presetContact)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select a person..." />
-              </SelectTrigger>
-              <SelectContent>
-                {people.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.fullName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {assignment ? (
+            <div className="space-y-1.5">
+              <Label>Church member</Label>
+              <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm font-medium">
+                {assignment.personName}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label>Church member</Label>
+              <Select
+                value={personId}
+                onValueChange={setPersonId}
+                disabled={members.length === 0}
+              >
+                <SelectTrigger>
+                  <SelectValue
+                    placeholder={
+                      members.length === 0
+                        ? "No cell members available"
+                        : "Select a member..."
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {members.map((m) => (
+                    <SelectItem key={m.personId} value={m.personId}>
+                      {m.fullName} · {m.cellName}
+                      {m.phone ? ` (${m.phone})` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {members.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Add members in Cell Ministry first. Follow-up is only for
+                  church members.
+                </p>
+              ) : null}
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label>Assign to</Label>
             <Select value={assignedTo} onValueChange={setAssignedTo}>
@@ -1551,7 +1614,7 @@ function OutcomeDialog({
   target: {
     personId: string;
     personName: string;
-    contactId?: string;
+    personPhone?: string | null;
     assignmentId?: string;
   } | null;
   todayIso: string;
@@ -1565,7 +1628,6 @@ function OutcomeDialog({
   const [nextAction, setNextAction] = useState("");
   const [nextActionDate, setNextActionDate] = useState("");
   const [markCompleted, setMarkCompleted] = useState(true);
-  const [updateContactStatus, setUpdateContactStatus] = useState<string>("");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -1573,7 +1635,6 @@ function OutcomeDialog({
     startTransition(async () => {
       const res = await recordFollowUpOutcomeAction({
         personId: target.personId,
-        evangelismContactId: target.contactId ?? "",
         assignmentId: target.assignmentId ?? "",
         followUpDate,
         followUpMethod,
@@ -1581,7 +1642,6 @@ function OutcomeDialog({
         nextAction,
         nextActionDate,
         markAssignmentCompleted: Boolean(target.assignmentId && markCompleted),
-        updateContactStatus,
       });
       if (!res.ok) {
         toast.error(res.message);
@@ -1597,7 +1657,7 @@ function OutcomeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Record follow-up outcome</DialogTitle>
+          <DialogTitle>Record member follow-up outcome</DialogTitle>
           <DialogDescription>
             Document the follow-up for{" "}
             <span className="font-medium text-foreground">
@@ -1606,6 +1666,12 @@ function OutcomeDialog({
             .
           </DialogDescription>
         </DialogHeader>
+        {target?.personPhone ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-sm">
+            <span>{target.personPhone}</span>
+            <PhoneActions phone={target.personPhone} />
+          </div>
+        ) : null}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -1668,29 +1734,6 @@ function OutcomeDialog({
               />
             </div>
           </div>
-          {target?.contactId && (
-            <div className="space-y-1.5">
-              <Label>Update contact status (optional)</Label>
-              <Select
-                value={updateContactStatus || "keep"}
-                onValueChange={(v) =>
-                  setUpdateContactStatus(v === "keep" ? "" : v)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="keep">Keep current status</SelectItem>
-                  {Object.entries(CONTACT_STATUS_LABELS).map(([k, l]) => (
-                    <SelectItem key={k} value={k}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
           {target?.assignmentId && (
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -1712,6 +1755,105 @@ function OutcomeDialog({
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "Saving..." : "Save outcome"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PushToCellDialog({
+  open,
+  onOpenChange,
+  contact,
+  cells,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  contact: EvangelismContactRow | null;
+  cells: EvangelismCellOption[];
+  onSaved: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const [cellId, setCellId] = useState(cells.length === 1 ? cells[0].id : "");
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!contact) return;
+    startTransition(async () => {
+      const res = await pushEvangelismContactToCellAction({
+        contactId: contact.id,
+        cellId,
+      });
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      toast.success(res.message ?? "Added to Cell Ministry.");
+      onOpenChange(false);
+      onSaved();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Push to Cell Ministry</DialogTitle>
+          <DialogDescription>
+            {contact
+              ? `Add ${contact.personName} as a cell member so they can be followed up, baptized and enrolled in Discipleship Schools.`
+              : "Add this person as a cell member."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {contact?.personPhone ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-sm">
+              <span>{contact.personPhone}</span>
+              <PhoneActions phone={contact.personPhone} />
+            </div>
+          ) : null}
+          {cells.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">
+              You do not have a manageable cell yet. Create or update your cell
+              in Cell Ministry first.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <Label>Cell</Label>
+              <Select value={cellId} onValueChange={setCellId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a cell..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {cells.map((cell) => (
+                    <SelectItem key={cell.id} value={cell.id}>
+                      {cell.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {contact?.personName} will be added to this cell&apos;s
+                membership and will appear in member follow-up.
+              </p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={pending || !cellId || cells.length === 0}
+            >
+              {pending ? "Adding..." : "Add to Cell Ministry"}
             </Button>
           </DialogFooter>
         </form>

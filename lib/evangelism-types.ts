@@ -68,20 +68,21 @@ export type EvangelismActivityRow = {
 
 export type EvangelismContactRow = {
   id: string;
-  personId: string;
+  personId: string | null;
   personName: string;
   personPhone: string | null;
+  personEmail: string | null;
   activityId: string | null;
   activityName: string | null;
   contactDate: string;
   contactMethod: EvangelismContactMethod;
   response: string | null;
   interestLevel: EvangelismInterestLevel;
-  assignedFollowUpUser: string | null;
-  assignedFollowUpUserName: string | null;
-  nextFollowUpDate: string | null;
   status: EvangelismContactStatus;
   notes: string | null;
+  pushedToCellAt: string | null;
+  pushedCellId: string | null;
+  pushedCellName: string | null;
   createdAt: string;
 };
 
@@ -107,6 +108,7 @@ export type FollowUpRecordRow = {
   id: string;
   personId: string;
   personName: string;
+  personPhone: string | null;
   evangelismContactId: string | null;
   assignmentId: string | null;
   assignedTo: string | null;
@@ -122,9 +124,25 @@ export type FollowUpRecordRow = {
 export type EvangelismOverviewStats = {
   totalActivities: number;
   totalContacts: number;
+  inCellMinistryCount: number;
   openFollowUps: number;
   overdueFollowUps: number;
-  connectedCount: number;
+};
+
+/** A church member from Cell Ministry who can receive member follow-up. */
+export type FollowUpMemberOption = {
+  memberId: string;
+  personId: string;
+  fullName: string;
+  phone: string | null;
+  cellId: string;
+  cellName: string;
+};
+
+/** A cell the signed-in user can add pushed evangelism contacts to. */
+export type EvangelismCellOption = {
+  id: string;
+  name: string;
 };
 
 export type UserOption = {

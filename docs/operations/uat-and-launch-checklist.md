@@ -84,8 +84,11 @@ Record Pass/Fail and evidence (date, tester, notes) for each scenario. Expected 
 
 ### 2.5 Evangelism & Baptism
 
-- [ ] Evangelism activities and contacts can be created; follow-up assignments show assignee, status and due date; overdue follow-ups are highlighted and counted.
-- [ ] Follow-up records capture contact history; interfaces respect `evangelism.*` permissions.
+- [ ] Evangelism activities and **New People** (outreach contacts) can be created with name, phone and optional email/outreach details without selecting an existing person.
+- [ ] Call and Text buttons open the device phone/dialer (`tel:`) and messaging (`sms:`) apps for contacts and member follow-up records with a valid phone number.
+- [ ] A Cell Leader (with a manageable cell) can Push a New Person to Cell Ministry; the person becomes a cell member with a linked central person record, the contact shows In Cell Ministry, and the push marker clears if the member is removed so they can be pushed again.
+- [ ] Member Follow-up only accepts active Cell Ministry members for new/changed assignments; assignments show assignee, status and due date; overdue follow-ups are highlighted and counted.
+- [ ] Follow-up outcomes capture member follow-up history; interfaces respect `evangelism.*` permissions and cell scope.
 - [ ] Baptism candidates, sessions, registrations and completion records can be managed; duplicate candidate/session registration is prevented.
 - [ ] Baptism completion/verification actions require the relevant permission (e.g. `baptism.verify`, `baptism.complete`); UI wording does not claim spiritual eligibility.
 

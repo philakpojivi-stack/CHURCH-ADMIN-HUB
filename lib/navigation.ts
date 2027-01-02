@@ -90,7 +90,7 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "evangelism",
         permission: "evangelism.view",
         description:
-          "Evangelism activities, contacts, follow-up assignments and outcomes.",
+          "Evangelism outreach, new people and follow-up for church members.",
       },
       {
         title: "Baptism",

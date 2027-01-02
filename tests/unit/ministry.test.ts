@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isFollowUpOverdue } from "@/lib/evangelism";
+import { dialablePhone, phoneHref } from "@/lib/phone";
 import {
   baptismCandidateSchema,
   baptismSessionSchema,
@@ -8,7 +9,9 @@ import {
 import {
   evangelismActivitySchema,
   evangelismContactSchema,
+  followUpAssignmentSchema,
   followUpRecordSchema,
+  pushEvangelismContactSchema,
 } from "@/lib/validation/evangelism";
 import {
   fsClassSchema,
@@ -42,11 +45,55 @@ describe("evangelism helpers and validation", () => {
 
     expect(
       evangelismContactSchema.safeParse({
-        personId: VALID_UUID,
+        fullName: "Grace Adebayo",
+        phone: "0801 234 5678",
         contactDate: "2026-12-30",
         contactMethod: "in_person",
         interestLevel: "interested",
         status: "new_contact",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      evangelismContactSchema.safeParse({
+        fullName: "Grace Adebayo",
+        phone: "12",
+        contactDate: "2026-12-30",
+        contactMethod: "in_person",
+        interestLevel: "interested",
+        status: "new_contact",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      evangelismContactSchema.safeParse({
+        fullName: "A",
+        contactDate: "not-a-date",
+        contactMethod: "in_person",
+        interestLevel: "interested",
+        status: "new_contact",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      pushEvangelismContactSchema.safeParse({
+        contactId: VALID_UUID,
+        cellId: VALID_UUID,
+      }).success,
+    ).toBe(true);
+    expect(
+      pushEvangelismContactSchema.safeParse({
+        contactId: "not-a-uuid",
+        cellId: VALID_UUID,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      followUpAssignmentSchema.safeParse({
+        personId: VALID_UUID,
+        assignedTo: VALID_UUID,
+        assignmentDate: "2026-12-30",
+        status: "assigned",
       }).success,
     ).toBe(true);
 
@@ -58,6 +105,16 @@ describe("evangelism helpers and validation", () => {
         outcome: "",
       }).success,
     ).toBe(false);
+  });
+
+  it("builds tel: and sms: links that open the phone apps", () => {
+    expect(dialablePhone("0801 234-5678")).toBe("08012345678");
+    expect(dialablePhone("+234 (801) 234 5678")).toBe("+2348012345678");
+    expect(dialablePhone("12")).toBeNull();
+    expect(dialablePhone(null)).toBeNull();
+    expect(phoneHref("0801 234 5678", "tel")).toBe("tel:08012345678");
+    expect(phoneHref("0801 234 5678", "sms")).toBe("sms:08012345678");
+    expect(phoneHref("", "tel")).toBeNull();
   });
 });
 
