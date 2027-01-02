@@ -16,6 +16,8 @@ export type FsStudentStatus =
   | "withdrawn"
   | "completed";
 
+export type FsEnrolmentStatus = "pending" | "confirmed";
+
 export type FsCompletionState =
   | "not_started"
   | "in_progress"
@@ -56,6 +58,10 @@ export type FsStudentRow = {
   className: string;
   studentStatus: FsStudentStatus;
   completionStatus: FsCompletionState;
+  enrolmentStatus: FsEnrolmentStatus;
+  enrolledByName: string | null;
+  confirmedByName: string | null;
+  confirmedAt: string | null;
   notes: string | null;
   createdAt: string;
 };

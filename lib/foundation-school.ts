@@ -3,6 +3,7 @@ import type {
   FsAttendanceStatus,
   FsClassStatus,
   FsCompletionState,
+  FsEnrolmentStatus,
   FsGraduationStatus,
   FsLessonStatus,
   FsStudentStatus,
@@ -71,6 +72,16 @@ export const FS_STUDENT_STATUS_BADGE: Record<FsStudentStatus, string> = {
   deferred: "border-amber-200 bg-amber-50 text-amber-800",
   withdrawn: "border-slate-200 bg-slate-100 text-slate-600",
   completed: "border-emerald-200 bg-emerald-50 text-emerald-700",
+};
+
+export const FS_ENROLMENT_STATUS_LABELS: Record<FsEnrolmentStatus, string> = {
+  pending: "Pending confirmation",
+  confirmed: "Confirmed",
+};
+
+export const FS_ENROLMENT_STATUS_BADGE: Record<FsEnrolmentStatus, string> = {
+  pending: "border-amber-200 bg-amber-50 text-amber-800",
+  confirmed: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
 
 export const FS_COMPLETION_STATE_LABELS: Record<FsCompletionState, string> = {

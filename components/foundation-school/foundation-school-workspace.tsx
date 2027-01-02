@@ -67,6 +67,8 @@ import {
   FS_CLASS_STATUS_BADGE,
   FS_CLASS_STATUS_LABELS,
   FS_COMPLETION_STATE_LABELS,
+  FS_ENROLMENT_STATUS_BADGE,
+  FS_ENROLMENT_STATUS_LABELS,
   FS_GRADUATION_STATUS_LABELS,
   FS_LESSON_STATUS_LABELS,
   FS_STUDENT_STATUS_BADGE,
@@ -95,6 +97,8 @@ import type { CellMinistryMemberProgress } from "@/lib/cells-types";
 import type { UserOption } from "@/lib/evangelism-types";
 import type { FoundationSchoolSettings } from "@/lib/settings-types";
 import {
+  confirmFsStudentEnrolmentAction,
+  enrolNewFsStudentAction,
   recordFsAssessmentAction,
   recordFsAttendanceAction,
   recordFsCompletionAction,
@@ -137,6 +141,8 @@ type Props = {
   isSuperAdmin: boolean;
   canManageClasses: boolean;
   canManageStudents: boolean;
+  canEnrolStudents: boolean;
+  canConfirmEnrolments: boolean;
   canRecordAttendance: boolean;
   canVerifyCompletion: boolean;
   defaultSettings: FoundationSchoolSettings;
@@ -188,6 +194,8 @@ export function FoundationSchoolWorkspace({
   isSuperAdmin,
   canManageClasses,
   canManageStudents,
+  canEnrolStudents,
+  canConfirmEnrolments,
   canRecordAttendance,
   canVerifyCompletion,
   defaultSettings,
@@ -209,6 +217,9 @@ export function FoundationSchoolWorkspace({
     null,
   );
   const [studentDefaultPersonId, setStudentDefaultPersonId] = useState("");
+  const [studentDialogMode, setStudentDialogMode] = useState<
+    "existing" | "new"
+  >("existing");
 
   const [lessonOpen, setLessonOpen] = useState(false);
   const [editingLesson, setEditingLesson] = useState<FsLessonRow | null>(null);
@@ -228,7 +239,14 @@ export function FoundationSchoolWorkspace({
         : TABS.filter((item) => item.key !== "backend"),
     [isSuperAdmin],
   );
+  const isCellLeaderEnroller =
+    canEnrolStudents &&
+    !canManageClasses &&
+    !canManageStudents &&
+    !canRecordAttendance &&
+    !canVerifyCompletion;
   const isViewOnlyTracker =
+    !canEnrolStudents &&
     !canManageClasses &&
     !canManageStudents &&
     !canRecordAttendance &&
@@ -357,8 +375,22 @@ export function FoundationSchoolWorkspace({
 
   function canEditStudent(personId: string): boolean {
     return (
-      canManageStudents && (canViewPeople || cellMemberPersonIds.has(personId))
+      canManageStudents &&
+      (canConfirmEnrolments ||
+        canViewPeople ||
+        cellMemberPersonIds.has(personId))
     );
+  }
+
+  function openStudentEnrolment(options: {
+    mode?: "existing" | "new";
+    personId?: string;
+    student?: FsStudentRow | null;
+  }) {
+    setStudentDefaultPersonId(options.personId ?? "");
+    setEditingStudent(options.student ?? null);
+    setStudentDialogMode(options.student ? "existing" : (options.mode ?? "existing"));
+    setStudentOpen(true);
   }
 
   const attendanceCountByStudent = useMemo(() => {
@@ -417,6 +449,18 @@ export function FoundationSchoolWorkspace({
       ),
     [filteredCellMembers, studentsByPerson],
   );
+
+  function handleConfirmEnrolment(id: string) {
+    startTransition(async () => {
+      const res = await confirmFsStudentEnrolmentAction({ id });
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      toast.success(res.message ?? "Student enrolment confirmed.");
+      router.refresh();
+    });
+  }
 
   function handleVerifyCompletion(id: string, status: "verified" | "pending") {
     startTransition(async () => {
@@ -480,18 +524,24 @@ export function FoundationSchoolWorkspace({
               </Button>
             </>
           )}
-          {canManageStudents && (
-            <Button
-              size="sm"
-              onClick={() => {
-                setStudentDefaultPersonId("");
-                setEditingStudent(null);
-                setStudentOpen(true);
-              }}
-            >
-              <UserPlus className="mr-1.5 size-4" />
-              Enrol student
-            </Button>
+          {canEnrolStudents && (
+            <>
+              <Button
+                size="sm"
+                onClick={() => openStudentEnrolment({ mode: "existing" })}
+              >
+                <UserPlus className="mr-1.5 size-4" />
+                Enrol student
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openStudentEnrolment({ mode: "new" })}
+              >
+                <Plus className="mr-1.5 size-4" />
+                New student
+              </Button>
+            </>
           )}
           {canRecordAttendance && (
             <Button
@@ -513,10 +563,23 @@ export function FoundationSchoolWorkspace({
           <AlertDescription>
             Your role reviews and verifies Discipleship Schools records. The
             Discipleship &amp; Foundation School Manager creates classes and
-            lessons and enrols Cell Ministry members for New Members School,
-            Foundation School and School of Discipleship. Super Administrators
-            can see every enrolled member&apos;s backend record and verify
-            completions.
+            lessons, manages students and confirms enrolments submitted by Cell
+            Leaders. Super Administrators can see every enrolled member&apos;s
+            backend record and verify completions.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {isCellLeaderEnroller ? (
+        <Alert>
+          <CheckCircle2 className="size-4" />
+          <AlertTitle>Cell Leader enrolment access</AlertTitle>
+          <AlertDescription>
+            You can enrol your Cell Ministry members and new students who are
+            not yet church members. New classes and lessons are created only by
+            the Discipleship &amp; Foundation School Manager, who also confirms
+            your enrolments. Attendance, assessments and completions are
+            managed by the Discipleship team.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -528,7 +591,7 @@ export function FoundationSchoolWorkspace({
           <AlertDescription>
             Your role tracks member progress here and in Cell Ministry. Only
             the Discipleship &amp; Foundation School Manager creates classes
-            and lessons, enrols students, records attendance and assessments,
+            and lessons, manages students, records attendance and assessments,
             and submits completions.
           </AlertDescription>
         </Alert>
@@ -688,6 +751,7 @@ export function FoundationSchoolWorkspace({
                         <TableHead>Lessons</TableHead>
                         <TableHead>Assessments</TableHead>
                         <TableHead>Student Status</TableHead>
+                        <TableHead>Enrolment Confirmation</TableHead>
                         <TableHead>Completion</TableHead>
                         <TableHead>Verification</TableHead>
                         <TableHead>Graduate</TableHead>
@@ -749,6 +813,16 @@ export function FoundationSchoolWorkspace({
                                 }
                               >
                                 {FS_STUDENT_STATUS_LABELS[s.studentStatus]}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  FS_ENROLMENT_STATUS_BADGE[s.enrolmentStatus]
+                                }
+                              >
+                                {FS_ENROLMENT_STATUS_LABELS[s.enrolmentStatus]}
                               </Badge>
                             </TableCell>
                             <TableCell>
@@ -921,9 +995,7 @@ export function FoundationSchoolWorkspace({
                       <TableHead>Overall</TableHead>
                       <TableHead>Baptism</TableHead>
                       <TableHead>School Enrolments</TableHead>
-                      {canManageStudents && (
-                        <TableHead className="w-24" />
-                      )}
+                      {canEnrolStudents && <TableHead className="w-32" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -998,6 +1070,20 @@ export function FoundationSchoolWorkspace({
                                           ]
                                         }
                                       </Badge>
+                                      {student.enrolmentStatus === "pending" && (
+                                        <Badge
+                                          variant="outline"
+                                          className={
+                                            FS_ENROLMENT_STATUS_BADGE.pending
+                                          }
+                                        >
+                                          {
+                                            FS_ENROLMENT_STATUS_LABELS[
+                                              student.enrolmentStatus
+                                            ]
+                                          }
+                                        </Badge>
+                                      )}
                                     </div>
                                   </div>
                                 ))}
@@ -1008,28 +1094,56 @@ export function FoundationSchoolWorkspace({
                               </span>
                             )}
                           </TableCell>
-                          {canManageStudents && (
+                          {canEnrolStudents && (
                             <TableCell>
                               <div className="flex flex-col gap-1">
-                                {enrolled.map((student) => (
-                                  <Button
-                                    key={student.id}
-                                    variant="ghost"
-                                    size="sm"
-                                    className="justify-start"
-                                    onClick={() => {
-                                      setStudentDefaultPersonId("");
-                                      setEditingStudent(student);
-                                      setStudentOpen(true);
-                                    }}
-                                    title={`Edit ${student.className}`}
-                                  >
-                                    <Pencil className="mr-1 size-3.5" />
-                                    {discipleshipSchoolLabel(
-                                      student.schoolType,
-                                    )}
-                                  </Button>
-                                ))}
+                                {enrolled.map((student) =>
+                                  canEditStudent(student.personId) ? (
+                                    <Button
+                                      key={student.id}
+                                      variant="ghost"
+                                      size="sm"
+                                      className="justify-start"
+                                      onClick={() =>
+                                        openStudentEnrolment({
+                                          student,
+                                          mode: "existing",
+                                        })
+                                      }
+                                      title={`Edit ${student.className}`}
+                                    >
+                                      <Pencil className="mr-1 size-3.5" />
+                                      {discipleshipSchoolLabel(
+                                        student.schoolType,
+                                      )}
+                                    </Button>
+                                  ) : student.enrolmentStatus === "pending" &&
+                                    canConfirmEnrolments ? (
+                                    <Button
+                                      key={student.id}
+                                      variant="outline"
+                                      size="sm"
+                                      className="justify-start"
+                                      disabled={pending}
+                                      onClick={() =>
+                                        handleConfirmEnrolment(student.id)
+                                      }
+                                      title={`Confirm ${student.className}`}
+                                    >
+                                      <CheckCircle2 className="mr-1 size-3.5" />
+                                      Confirm
+                                    </Button>
+                                  ) : (
+                                    <div
+                                      key={student.id}
+                                      className="px-2 py-1 text-xs text-muted-foreground"
+                                    >
+                                      {discipleshipSchoolLabel(
+                                        student.schoolType,
+                                      )}
+                                    </div>
+                                  ),
+                                )}
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -1039,13 +1153,12 @@ export function FoundationSchoolWorkspace({
                                       ? "Create a class cohort first"
                                       : undefined
                                   }
-                                  onClick={() => {
-                                    setStudentDefaultPersonId(
-                                      m.personId ?? "",
-                                    );
-                                    setEditingStudent(null);
-                                    setStudentOpen(true);
-                                  }}
+                                  onClick={() =>
+                                    openStudentEnrolment({
+                                      mode: "existing",
+                                      personId: m.personId ?? "",
+                                    })
+                                  }
                                 >
                                   <UserPlus className="mr-1 size-3.5" />
                                   Enrol
@@ -1159,6 +1272,7 @@ export function FoundationSchoolWorkspace({
                     <TableHead>Class Cohort</TableHead>
                     <TableHead>Present Lessons</TableHead>
                     <TableHead>Student Status</TableHead>
+                    <TableHead>Enrolment Confirmation</TableHead>
                     <TableHead>Completion</TableHead>
                     {canManageStudents && <TableHead className="w-16" />}
                   </TableRow>
@@ -1193,27 +1307,118 @@ export function FoundationSchoolWorkspace({
                         </Badge>
                       </TableCell>
                       <TableCell>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge
+                            variant="outline"
+                            className={
+                              FS_ENROLMENT_STATUS_BADGE[s.enrolmentStatus]
+                            }
+                          >
+                            {FS_ENROLMENT_STATUS_LABELS[s.enrolmentStatus]}
+                          </Badge>
+                          {s.enrolmentStatus === "pending" &&
+                            canConfirmEnrolments && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() => handleConfirmEnrolment(s.id)}
+                              >
+                                <CheckCircle2 className="mr-1 size-3.5" />
+                                Confirm
+                              </Button>
+                            )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
                         {FS_COMPLETION_STATE_LABELS[s.completionStatus]}
                       </TableCell>
-                      {canEditStudent(s.personId) && (
+                      {canManageStudents && (
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => {
-                              setStudentDefaultPersonId("");
-                              setEditingStudent(s);
-                              setStudentOpen(true);
-                            }}
-                          >
-                            <Pencil className="size-4" />
-                          </Button>
+                          {canEditStudent(s.personId) ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() =>
+                                openStudentEnrolment({
+                                  student: s,
+                                  mode: "existing",
+                                })
+                              }
+                              title={`Edit ${s.className}`}
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                          ) : null}
                         </TableCell>
                       )}
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
+            )}
+
+            {canEnrolStudents && unenrolledCellMembers.length > 0 && (
+              <div className="mt-6 space-y-3 border-t pt-5">
+                <div>
+                  <h3 className="text-sm font-semibold">
+                    Cell Ministry members not yet enrolled
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Select a Cell Ministry member to enrol them in a
+                    Discipleship School class. Students who are not yet church
+                    members can be added with “New student”.
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Member</TableHead>
+                        <TableHead>Cell</TableHead>
+                        <TableHead>Phone</TableHead>
+                        <TableHead className="w-24" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {unenrolledCellMembers.map((m) => (
+                        <TableRow key={m.memberId}>
+                          <TableCell className="font-medium">
+                            {m.fullName}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {m.cellName}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {m.phone ?? "—"}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={!m.personId || classes.length === 0}
+                              title={
+                                classes.length === 0
+                                  ? "The Discipleship & Foundation School Manager must create a class first"
+                                  : undefined
+                              }
+                              onClick={() =>
+                                openStudentEnrolment({
+                                  mode: "existing",
+                                  personId: m.personId ?? "",
+                                })
+                              }
+                            >
+                              <UserPlus className="mr-1 size-3.5" />
+                              Enrol
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
             )}
           </CardContent>
         </Card>
@@ -1606,15 +1811,18 @@ export function FoundationSchoolWorkspace({
         key={
           editingStudent?.id ??
           (studentOpen
-            ? `new-stu-${studentDefaultPersonId}`
+            ? `new-stu-${studentDialogMode}-${studentDefaultPersonId}`
             : "closed-stu")
         }
         open={studentOpen}
         onOpenChange={setStudentOpen}
         student={editingStudent}
         initialPersonId={studentDefaultPersonId}
+        initialMode={studentDialogMode}
         people={people}
         classes={classes}
+        canManageStudents={canManageStudents}
+        enrolledByCellLeader={!canManageStudents && canEnrolStudents}
         defaultStudentStatus={defaultSettings.defaultStudentStatus}
         todayIso={todayIso}
         onSaved={() => router.refresh()}
@@ -2120,8 +2328,11 @@ function StudentDialog({
   onOpenChange,
   student,
   initialPersonId,
+  initialMode,
   people,
   classes,
+  canManageStudents,
+  enrolledByCellLeader,
   defaultStudentStatus,
   todayIso,
   onSaved,
@@ -2130,16 +2341,24 @@ function StudentDialog({
   onOpenChange: (v: boolean) => void;
   student: FsStudentRow | null;
   initialPersonId: string;
+  initialMode: "existing" | "new";
   people: PersonOption[];
   classes: FsClassRow[];
+  canManageStudents: boolean;
+  enrolledByCellLeader: boolean;
   defaultStudentStatus: FsStudentStatus;
   todayIso: string;
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
+  const isNewStudent = !student && initialMode === "new";
   const [personId, setPersonId] = useState(
     student?.personId ?? initialPersonId,
   );
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [classId, setClassId] = useState(student?.classId ?? "");
   const [enrolmentDate, setEnrolmentDate] = useState(
     student?.enrolmentDate ?? todayIso,
@@ -2152,16 +2371,40 @@ function StudentDialog({
   );
   const [notes, setNotes] = useState(student?.notes ?? "");
 
+  const canSubmit = isNewStudent
+    ? Boolean(firstName.trim() && lastName.trim() && classId)
+    : Boolean(personId && classId);
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     startTransition(async () => {
+      if (isNewStudent) {
+        const res = await enrolNewFsStudentAction({
+          firstName,
+          lastName,
+          phone,
+          email,
+          classId,
+          enrolmentDate,
+          notes,
+        });
+        if (!res.ok) {
+          toast.error(res.message);
+          return;
+        }
+        toast.success(res.message ?? "New student enrolled.");
+        onOpenChange(false);
+        onSaved();
+        return;
+      }
+
       const res = await saveFsStudentAction({
         id: student?.id,
         personId,
         classId,
         enrolmentDate,
-        studentStatus,
-        completionStatus,
+        studentStatus: canManageStudents ? studentStatus : defaultStudentStatus,
+        completionStatus: canManageStudents ? completionStatus : "in_progress",
         notes,
       });
       if (!res.ok) {
@@ -2176,32 +2419,92 @@ function StudentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {student ? "Edit student enrolment" : "Enrol student"}
+            {student
+              ? "Edit student enrolment"
+              : isNewStudent
+                ? "Enrol a new student (not a church member)"
+                : "Enrol student"}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>Person</Label>
-            <Select
-              value={personId}
-              onValueChange={setPersonId}
-              disabled={Boolean(student)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select person..." />
-              </SelectTrigger>
-              <SelectContent>
-                {people.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.fullName} {p.phone ? `(${p.phone})` : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {isNewStudent ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Use this when the student is not yet a member of the church or
+                not in Cell Ministry. A central person record is created
+                automatically and linked to this enrolment.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="fs-sfirst">First name</Label>
+                  <Input
+                    id="fs-sfirst"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fs-slast">Last name</Label>
+                  <Input
+                    id="fs-slast"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="fs-sphone">Phone</Label>
+                  <Input
+                    id="fs-sphone"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fs-semail">Email</Label>
+                  <Input
+                    id="fs-semail"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-1.5">
+              <Label>Person</Label>
+              {people.length === 0 ? (
+                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                  No Cell Ministry members are available to select. Use “New
+                  student” to enrol someone who is not yet a church member.
+                </p>
+              ) : (
+                <Select
+                  value={personId}
+                  onValueChange={setPersonId}
+                  disabled={Boolean(student)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select person..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {people.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.fullName} {p.phone ? `(${p.phone})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Class cohort</Label>
@@ -2229,46 +2532,55 @@ function StudentDialog({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Student status</Label>
-              <Select
-                value={studentStatus}
-                onValueChange={(v) => setStudentStatus(v as FsStudentStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(FS_STUDENT_STATUS_LABELS).map(([k, l]) => (
-                    <SelectItem key={k} value={k}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          {classes.length === 0 && (
+            <p className="text-sm text-amber-700">
+              No class cohorts exist yet. The Discipleship &amp; Foundation
+              School Manager must create a class before students can be
+              enrolled.
+            </p>
+          )}
+          {canManageStudents && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Student status</Label>
+                <Select
+                  value={studentStatus}
+                  onValueChange={(v) => setStudentStatus(v as FsStudentStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(FS_STUDENT_STATUS_LABELS).map(([k, l]) => (
+                      <SelectItem key={k} value={k}>
+                        {l}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Completion state</Label>
+                <Select
+                  value={completionStatus}
+                  onValueChange={(v) =>
+                    setCompletionStatus(v as FsCompletionState)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(FS_COMPLETION_STATE_LABELS).map(([k, l]) => (
+                      <SelectItem key={k} value={k}>
+                        {l}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <Label>Completion state</Label>
-              <Select
-                value={completionStatus}
-                onValueChange={(v) =>
-                  setCompletionStatus(v as FsCompletionState)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(FS_COMPLETION_STATE_LABELS).map(([k, l]) => (
-                    <SelectItem key={k} value={k}>
-                      {l}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="fs-snotes">Notes</Label>
             <Textarea
@@ -2278,6 +2590,13 @@ function StudentDialog({
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
+          {enrolledByCellLeader && (
+            <p className="text-sm text-muted-foreground">
+              Your enrolment is saved as pending. The Discipleship &amp;
+              Foundation School Manager will confirm it before attendance and
+              assessments are recorded.
+            </p>
+          )}
           <DialogFooter>
             <Button
               type="button"
@@ -2286,11 +2605,12 @@ function StudentDialog({
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={pending || !personId || !classId}
-            >
-              {pending ? "Saving..." : "Save student"}
+            <Button type="submit" disabled={pending || !canSubmit}>
+              {pending
+                ? "Saving..."
+                : isNewStudent
+                  ? "Enrol new student"
+                  : "Save student"}
             </Button>
           </DialogFooter>
         </form>

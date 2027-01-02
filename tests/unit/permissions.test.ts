@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  canConfirmStudentEnrolment,
   canManageDiscipleshipClasses,
   canRegisterMinistryPerson,
   hasAllPermissions,
@@ -109,5 +110,53 @@ describe("permission helpers", () => {
         permissions: ["foundation_school.view"],
       }),
     ).toBe(false);
+  });
+
+  it("reserves student enrolment confirmation for the Discipleship School Manager", () => {
+    expect(
+      canConfirmStudentEnrolment({
+        roles: [
+          {
+            id: "role-manager",
+            name: "Discipleship and Foundation School Manager",
+          },
+        ],
+        permissions: ["foundation_school.manage_students"],
+      }),
+    ).toBe(true);
+
+    expect(
+      canConfirmStudentEnrolment({
+        roles: [
+          { id: "role-admin", name: "General Administration Administrator" },
+        ],
+        permissions: ["foundation_school.manage_students"],
+      }),
+    ).toBe(false);
+
+    expect(
+      canConfirmStudentEnrolment({
+        roles: [{ id: "role-leader", name: "Cell Leader" }],
+        permissions: ["foundation_school.enrol_students"],
+      }),
+    ).toBe(false);
+  });
+
+  it("distinguishes Cell Leader enrolment from student editing", () => {
+    const cellLeader = {
+      roles: [{ id: "role-leader", name: "Cell Leader" }],
+      permissions: [
+        "foundation_school.view",
+        "foundation_school.enrol_students",
+      ],
+    };
+    expect(canManageDiscipleshipClasses(cellLeader)).toBe(false);
+    expect(canConfirmStudentEnrolment(cellLeader)).toBe(false);
+    expect(hasPermission(cellLeader, "foundation_school.enrol_students")).toBe(
+      true,
+    );
+    expect(hasPermission(cellLeader, "foundation_school.manage_students")).toBe(
+      false,
+    );
   });
 });

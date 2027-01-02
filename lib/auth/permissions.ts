@@ -35,6 +35,19 @@ export function isDiscipleshipSchoolManager(subject: RoleSubject): boolean {
 }
 
 /**
+ * Confirming student enrolments submitted by Cell Leaders is reserved for the
+ * Discipleship and Foundation School Manager.
+ */
+export function canConfirmStudentEnrolment(
+  subject: PermissionSubject & RoleSubject,
+): boolean {
+  return (
+    hasPermission(subject, "foundation_school.manage_students") &&
+    isDiscipleshipSchoolManager(subject)
+  );
+}
+
+/**
  * Creating and editing Discipleship School classes and lessons is reserved
  * for the Discipleship and Foundation School Manager role.
  */

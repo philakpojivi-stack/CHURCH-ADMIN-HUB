@@ -61,6 +61,32 @@ export const fsStudentSchema = z.object({
   notes: optionalText(2000),
 });
 
+export const fsNewStudentEnrolmentSchema = z.object({
+  firstName: z.string().trim().min(1, "Enter a first name.").max(80),
+  lastName: z.string().trim().min(1, "Enter a last name.").max(80),
+  phone: optionalText(40),
+  email: z
+    .string()
+    .trim()
+    .max(180)
+    .refine(
+      (v) => v === "" || z.string().email().safeParse(v).success,
+      "Enter a valid email address.",
+    )
+    .optional()
+    .default(""),
+  classId: z.string().uuid("Select a class cohort."),
+  enrolmentDate: z
+    .string()
+    .trim()
+    .regex(isoDateRegex, "Enter a valid enrolment date."),
+  notes: optionalText(2000),
+});
+
+export const fsConfirmStudentEnrolmentSchema = z.object({
+  id: z.string().uuid("Invalid student enrolment."),
+});
+
 export const fsLessonSchema = z.object({
   id: z.string().uuid().optional(),
   classId: z.string().uuid("Select a class."),

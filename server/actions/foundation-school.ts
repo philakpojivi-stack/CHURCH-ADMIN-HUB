@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 
 import { zodToFieldErrors, type ActionResult } from "@/lib/action-result";
 import {
+  canConfirmStudentEnrolment,
   canManageDiscipleshipClasses,
   hasPermission,
+  isDiscipleshipSchoolManager,
 } from "@/lib/auth/permissions";
 import { getActionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -18,8 +20,10 @@ import {
   fsAttendanceSchema,
   fsClassSchema,
   fsCompletionSchema,
+  fsConfirmStudentEnrolmentSchema,
   fsGraduateSchema,
   fsLessonSchema,
+  fsNewStudentEnrolmentSchema,
   fsStudentSchema,
   fsVerifyCompletionSchema,
 } from "@/lib/validation/foundation-school";
@@ -100,7 +104,10 @@ export async function saveFsClassAction(
 export async function saveFsStudentAction(
   input: unknown,
 ): Promise<ActionResult<{ id: string }>> {
-  const auth = await getActionUser("foundation_school.manage_students");
+  const auth = await getActionUser([
+    "foundation_school.manage_students",
+    "foundation_school.enrol_students",
+  ]);
   if (!auth.user) return { ok: false, message: auth.error };
 
   const parsed = fsStudentSchema.safeParse(input);
@@ -113,11 +120,24 @@ export async function saveFsStudentAction(
   }
 
   const data = parsed.data;
+  if (data.id && !hasPermission(auth.user, "foundation_school.manage_students")) {
+    return {
+      ok: false,
+      message:
+        "Only the Discipleship and Foundation School Manager or an administrator can edit student records.",
+    };
+  }
+
   const supabase = await createClient();
 
-  if (
-    !(await canRegisterMinistryPerson(supabase, auth.user, data.personId))
-  ) {
+  // The Discipleship and Foundation School Manager can edit any student,
+  // including new non-member students enrolled through the new-student flow.
+  // New existing-person enrolments still follow the Cell Ministry scope.
+  const scopeAllowed =
+    (data.id && isDiscipleshipSchoolManager(auth.user)) ||
+    (await canRegisterMinistryPerson(supabase, auth.user, data.personId));
+
+  if (!scopeAllowed) {
     return { ok: false, message: MINISTRY_REGISTRATION_SCOPE_ERROR };
   }
 
@@ -160,7 +180,106 @@ export async function saveFsStudentAction(
   }
 
   revalidateFs(data.personId);
-  return { ok: true, message: "Student enrolled.", data: { id: created.id } };
+  const needsConfirmation = !isDiscipleshipSchoolManager(auth.user);
+  return {
+    ok: true,
+    message: needsConfirmation
+      ? "Student enrolled. Pending Discipleship Manager confirmation."
+      : "Student enrolled.",
+    data: { id: created.id },
+  };
+}
+
+export async function enrolNewFsStudentAction(
+  input: unknown,
+): Promise<ActionResult<{ id: string }>> {
+  const auth = await getActionUser([
+    "foundation_school.manage_students",
+    "foundation_school.enrol_students",
+  ]);
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = fsNewStudentEnrolmentSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the highlighted fields.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const data = parsed.data;
+  const supabase = await createClient();
+  const { data: created, error } = await supabase.rpc("enrol_new_fs_student", {
+    p_first_name: data.firstName,
+    p_last_name: data.lastName,
+    p_phone: clean(data.phone) ?? "",
+    p_email: clean(data.email) ?? "",
+    p_class_id: data.classId,
+    p_enrolment_date: data.enrolmentDate,
+    p_notes: clean(data.notes) ?? "",
+  });
+
+  if (error || !created) {
+    return {
+      ok: false,
+      message: error?.message || "Could not enrol new student.",
+    };
+  }
+
+  revalidateFs();
+  const needsConfirmation = !isDiscipleshipSchoolManager(auth.user);
+  return {
+    ok: true,
+    message: needsConfirmation
+      ? "New student enrolled. Pending Discipleship Manager confirmation."
+      : "New student enrolled.",
+    data: { id: String(created) },
+  };
+}
+
+export async function confirmFsStudentEnrolmentAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser("foundation_school.manage_students");
+  if (!auth.user) return { ok: false, message: auth.error };
+  if (!canConfirmStudentEnrolment(auth.user)) {
+    return {
+      ok: false,
+      message:
+        "Only the Discipleship and Foundation School Manager can confirm student enrolments.",
+    };
+  }
+
+  const parsed = fsConfirmStudentEnrolmentSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Invalid student enrolment." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("foundation_school_students")
+    .update({ enrolment_status: "confirmed" })
+    .eq("id", parsed.data.id)
+    .eq("enrolment_status", "pending")
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return {
+      ok: false,
+      message: error.message || "Could not confirm student enrolment.",
+    };
+  }
+  if (!data) {
+    return {
+      ok: false,
+      message: "This enrolment is already confirmed or no longer exists.",
+    };
+  }
+
+  revalidateFs();
+  return { ok: true, message: "Student enrolment confirmed." };
 }
 
 export async function saveFsLessonAction(

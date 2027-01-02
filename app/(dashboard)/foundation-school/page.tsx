@@ -5,7 +5,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { getCellMinistryMemberProgress } from "@/lib/cells-data";
 import { SUPER_ADMIN_ROLE_NAME } from "@/lib/access";
 import {
+  canConfirmStudentEnrolment,
   canManageDiscipleshipClasses,
+  hasAnyPermission,
   hasPermission,
   hasRole,
 } from "@/lib/auth/permissions";
@@ -20,6 +22,7 @@ import type {
   FsClassStatus,
   FsCompletionRow,
   FsCompletionState,
+  FsEnrolmentStatus,
   FsGraduateRow,
   FsGraduationStatus,
   FsLessonRow,
@@ -96,7 +99,7 @@ export default async function DiscipleshipSchoolsPage() {
     supabase
       .from("foundation_school_students")
       .select(
-        "id, person_id, enrolment_number, enrolment_date, class_id, student_status, completion_status, notes, created_at, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name, school_type)",
+        "id, person_id, enrolment_number, enrolment_date, class_id, student_status, completion_status, enrolment_status, enrolled_by, confirmed_by, confirmed_at, notes, created_at, person:persons(first_name, last_name, phone), fs_class:foundation_school_classes(class_name, school_type), enrolled_by_user:users!foundation_school_students_enrolled_by_fkey(full_name), confirmed_by_user:users!foundation_school_students_confirmed_by_fkey(full_name)",
       )
       .order("enrolment_date", { ascending: false })
       .limit(500),
@@ -183,6 +186,11 @@ export default async function DiscipleshipSchoolsPage() {
       className: c?.class_name ?? "Class",
       studentStatus: r.student_status as FsStudentStatus,
       completionStatus: r.completion_status as FsCompletionState,
+      enrolmentStatus:
+        (r.enrolment_status as FsEnrolmentStatus | undefined) ?? "confirmed",
+      enrolledByName: single(r.enrolled_by_user as NameJoin)?.full_name ?? null,
+      confirmedByName: single(r.confirmed_by_user as NameJoin)?.full_name ?? null,
+      confirmedAt: r.confirmed_at ?? null,
       notes: r.notes,
       createdAt: r.created_at,
     };
@@ -350,6 +358,11 @@ export default async function DiscipleshipSchoolsPage() {
           user,
           "foundation_school.manage_students",
         )}
+        canEnrolStudents={hasAnyPermission(user, [
+          "foundation_school.manage_students",
+          "foundation_school.enrol_students",
+        ])}
+        canConfirmEnrolments={canConfirmStudentEnrolment(user)}
         canRecordAttendance={hasPermission(
           user,
           "foundation_school.record_attendance",
