@@ -12,11 +12,14 @@ import {
   removeCellMemberSchema,
   reviewCellMemberSchema,
   saveCellMemberAttendanceSchema,
+  saveCellMemberProgressSchema,
   updateCellMemberSchema,
   updateCellSchema,
 } from "@/lib/validation/cells";
 
 const CELL_MANAGE_PERMISSIONS = ["cells.manage", "cells.manage_all"] as const;
+const CELL_REGISTER_MEMBER_PERMISSION = "cells.register_members";
+const CELL_PROGRESS_PERMISSION = "cells.manage_progress";
 const CELL_ATTENDANCE_PERMISSION = "cells.record_attendance";
 
 function clean(value: string | undefined | null): string | null {
@@ -133,7 +136,7 @@ export async function updateCellAction(input: unknown): Promise<ActionResult> {
 }
 
 export async function addCellMemberAction(input: unknown): Promise<ActionResult> {
-  const auth = await getActionUser(CELL_MANAGE_PERMISSIONS);
+  const auth = await getActionUser(CELL_REGISTER_MEMBER_PERMISSION);
   if (!auth.user) return { ok: false, message: auth.error };
 
   const parsed = addCellMemberSchema.safeParse(input);
@@ -172,7 +175,7 @@ export async function addCellMemberAction(input: unknown): Promise<ActionResult>
 }
 
 export async function updateCellMemberAction(input: unknown): Promise<ActionResult> {
-  const auth = await getActionUser(CELL_MANAGE_PERMISSIONS);
+  const auth = await getActionUser(CELL_REGISTER_MEMBER_PERMISSION);
   if (!auth.user) return { ok: false, message: auth.error };
 
   const parsed = updateCellMemberSchema.safeParse(input);
@@ -222,7 +225,7 @@ export async function updateCellMemberAction(input: unknown): Promise<ActionResu
 }
 
 export async function removeCellMemberAction(input: unknown): Promise<ActionResult> {
-  const auth = await getActionUser(CELL_MANAGE_PERMISSIONS);
+  const auth = await getActionUser(CELL_REGISTER_MEMBER_PERMISSION);
   if (!auth.user) return { ok: false, message: auth.error };
 
   const parsed = removeCellMemberSchema.safeParse(input);
@@ -372,11 +375,80 @@ export async function verifyCellMemberAction(
 }
 
 /**
+ * Updates a member's Foundation School, Discipleship Class and Baptism
+ * progress. Baptism and Foundation School records also sync these statuses
+ * automatically through database triggers.
+ */
+export async function saveCellMemberProgressAction(
+  input: unknown,
+): Promise<ActionResult> {
+  const auth = await getActionUser(CELL_PROGRESS_PERMISSION);
+  if (!auth.user) return { ok: false, message: auth.error };
+
+  const parsed = saveCellMemberProgressSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please check the selected progress statuses.",
+      fieldErrors: zodToFieldErrors(parsed.error),
+    };
+  }
+
+  const data = parsed.data;
+  const supabase = await createClient();
+  const { data: member, error: memberError } = await supabase
+    .from("cell_members")
+    .select("id")
+    .eq("id", data.memberId)
+    .eq("cell_id", data.cellId)
+    .maybeSingle();
+
+  if (memberError) {
+    return {
+      ok: false,
+      message: `Could not load the member: ${friendlyDbError(memberError.message, "unknown error")}`,
+    };
+  }
+  if (!member) {
+    return {
+      ok: false,
+      message: "That member could not be found or you cannot update them.",
+    };
+  }
+
+  const { error } = await supabase.from("cell_member_progress").upsert(
+    {
+      member_id: data.memberId,
+      cell_id: data.cellId,
+      foundation_school_status: data.foundationSchoolStatus,
+      discipleship_class_status: data.discipleshipClassStatus,
+      baptism_status: data.baptismStatus,
+      updated_by: auth.user.id,
+    },
+    { onConflict: "member_id" },
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Could not update member progress: ${friendlyDbError(error.message, "unknown error")}`,
+    };
+  }
+
+  revalidateCells(data.cellId);
+  revalidatePath("/baptism");
+  revalidatePath("/foundation-school");
+  return { ok: true, message: "Member ministry progress updated." };
+}
+
+/**
  * Tracks attendance for each cell member for one service type and date.
  * Every current member must be marked present or absent so the attendance
  * summary is complete. Existing entries for the same member, service and
  * date are updated in place. Requires cells.record_attendance, which is
- * granted to Cell Leaders only so oversight roles view summaries only.
+ * granted to Cell Leaders and Super Administrators so Super Administrators
+ * can manually input attendance figures while other oversight roles view
+ * summaries only.
  */
 export async function saveCellMemberAttendanceAction(
   input: unknown,

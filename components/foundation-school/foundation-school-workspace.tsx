@@ -15,6 +15,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  BaptismStatusBadge,
+  WorkflowStatusBadge,
+} from "@/components/cells/member-progress-badges";
 import { PersonReference } from "@/components/people/person-reference";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,6 +84,7 @@ import type {
   FsStudentRow,
   FsStudentStatus,
 } from "@/lib/foundation-school-types";
+import type { CellMinistryMemberProgress } from "@/lib/cells-types";
 import type { UserOption } from "@/lib/evangelism-types";
 import type { FoundationSchoolSettings } from "@/lib/settings-types";
 import {
@@ -101,6 +106,7 @@ type PersonOption = {
 
 type TabKey =
   | "overview"
+  | "cell_members"
   | "classes"
   | "students"
   | "lessons"
@@ -118,6 +124,7 @@ type Props = {
   graduates: FsGraduateRow[];
   people: PersonOption[];
   users: UserOption[];
+  cellMembers: CellMinistryMemberProgress[];
   canViewPeople: boolean;
   canManageClasses: boolean;
   canManageStudents: boolean;
@@ -129,6 +136,7 @@ type Props = {
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "overview", label: "Overview" },
+  { key: "cell_members", label: "Cell Members" },
   { key: "classes", label: "Classes" },
   { key: "students", label: "Students" },
   { key: "lessons", label: "Lessons" },
@@ -147,6 +155,7 @@ export function FoundationSchoolWorkspace({
   graduates,
   people,
   users,
+  cellMembers,
   canViewPeople,
   canManageClasses,
   canManageStudents,
@@ -167,6 +176,7 @@ export function FoundationSchoolWorkspace({
   const [editingStudent, setEditingStudent] = useState<FsStudentRow | null>(
     null,
   );
+  const [studentDefaultPersonId, setStudentDefaultPersonId] = useState("");
 
   const [lessonOpen, setLessonOpen] = useState(false);
   const [editingLesson, setEditingLesson] = useState<FsLessonRow | null>(null);
@@ -189,6 +199,26 @@ export function FoundationSchoolWorkspace({
       ),
     [students, needle],
   );
+
+  const filteredCellMembers = useMemo(
+    () =>
+      cellMembers.filter(
+        (m) =>
+          !needle ||
+          m.fullName.toLowerCase().includes(needle) ||
+          m.cellName.toLowerCase().includes(needle) ||
+          (m.phone ?? "").toLowerCase().includes(needle),
+      ),
+    [cellMembers, needle],
+  );
+
+  const studentByPerson = useMemo(() => {
+    const map = new Map<string, FsStudentRow>();
+    for (const student of students) {
+      if (!map.has(student.personId)) map.set(student.personId, student);
+    }
+    return map;
+  }, [students]);
 
   const attendanceCountByStudent = useMemo(() => {
     const map = new Map<string, number>();
@@ -266,6 +296,7 @@ export function FoundationSchoolWorkspace({
             <Button
               size="sm"
               onClick={() => {
+                setStudentDefaultPersonId("");
                 setEditingStudent(null);
                 setStudentOpen(true);
               }}
@@ -337,10 +368,154 @@ export function FoundationSchoolWorkspace({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by student, enrolment # or class..."
+            placeholder="Search by member, cell, enrolment # or class..."
             className="pl-9"
           />
         </div>
+      )}
+
+      {tab === "cell_members" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Cell Ministry Members</CardTitle>
+            <CardDescription>
+              Every member added in Cell Ministry is linked to the central
+              people register and appears here. Foundation School, Discipleship
+              Class and Baptism progress stays in sync with enrolled student
+              records and completions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {filteredCellMembers.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No Cell Ministry members found.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Member</TableHead>
+                      <TableHead>Cell</TableHead>
+                      <TableHead>Foundation School</TableHead>
+                      <TableHead>Discipleship Class</TableHead>
+                      <TableHead>Baptism</TableHead>
+                      <TableHead>Enrolment</TableHead>
+                      {canManageStudents && (
+                        <TableHead className="w-16" />
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredCellMembers.map((m) => {
+                      const student = m.personId
+                        ? studentByPerson.get(m.personId)
+                        : undefined;
+                      return (
+                        <TableRow key={m.memberId}>
+                          <TableCell>
+                            <PersonReference
+                              personId={m.personId ?? ""}
+                              canViewPeople={canViewPeople}
+                            >
+                              {m.fullName}
+                            </PersonReference>
+                            {m.phone ? (
+                              <div className="text-xs text-muted-foreground">
+                                {m.phone}
+                              </div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {m.cellName}
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.foundationSchoolStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.discipleshipClassStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <BaptismStatusBadge status={m.baptismStatus} />
+                          </TableCell>
+                          <TableCell>
+                            {student ? (
+                              <div className="space-y-1">
+                                <div className="text-sm text-foreground">
+                                  {student.className}
+                                </div>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    FS_STUDENT_STATUS_BADGE[
+                                      student.studentStatus
+                                    ]
+                                  }
+                                >
+                                  {
+                                    FS_STUDENT_STATUS_LABELS[
+                                      student.studentStatus
+                                    ]
+                                  }
+                                </Badge>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                Not enrolled
+                              </span>
+                            )}
+                          </TableCell>
+                          {canManageStudents && (
+                            <TableCell>
+                              {student ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => {
+                                    setStudentDefaultPersonId("");
+                                    setEditingStudent(student);
+                                    setStudentOpen(true);
+                                  }}
+                                  title="Edit student enrolment"
+                                >
+                                  <Pencil className="size-4" />
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={!m.personId || classes.length === 0}
+                                  title={
+                                    classes.length === 0
+                                      ? "Create a class cohort first"
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    setStudentDefaultPersonId(
+                                      m.personId ?? "",
+                                    );
+                                    setEditingStudent(null);
+                                    setStudentOpen(true);
+                                  }}
+                                >
+                                  Enrol
+                                </Button>
+                              )}
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {tab === "classes" && (
@@ -471,6 +646,7 @@ export function FoundationSchoolWorkspace({
                             variant="ghost"
                             size="icon"
                             onClick={() => {
+                              setStudentDefaultPersonId("");
                               setEditingStudent(s);
                               setStudentOpen(true);
                             }}
@@ -859,10 +1035,16 @@ export function FoundationSchoolWorkspace({
       />
 
       <StudentDialog
-        key={editingStudent?.id ?? (studentOpen ? "new-stu" : "closed-stu")}
+        key={
+          editingStudent?.id ??
+          (studentOpen
+            ? `new-stu-${studentDefaultPersonId}`
+            : "closed-stu")
+        }
         open={studentOpen}
         onOpenChange={setStudentOpen}
         student={editingStudent}
+        initialPersonId={studentDefaultPersonId}
         people={people}
         classes={classes}
         defaultStudentStatus={defaultSettings.defaultStudentStatus}
@@ -1099,6 +1281,7 @@ function StudentDialog({
   open,
   onOpenChange,
   student,
+  initialPersonId,
   people,
   classes,
   defaultStudentStatus,
@@ -1108,6 +1291,7 @@ function StudentDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   student: FsStudentRow | null;
+  initialPersonId: string;
   people: PersonOption[];
   classes: FsClassRow[];
   defaultStudentStatus: FsStudentStatus;
@@ -1115,7 +1299,9 @@ function StudentDialog({
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
-  const [personId, setPersonId] = useState(student?.personId ?? "");
+  const [personId, setPersonId] = useState(
+    student?.personId ?? initialPersonId,
+  );
   const [classId, setClassId] = useState(student?.classId ?? "");
   const [enrolmentDate, setEnrolmentDate] = useState(
     student?.enrolmentDate ?? todayIso,

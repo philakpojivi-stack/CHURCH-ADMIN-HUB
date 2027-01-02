@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { FoundationSchoolWorkspace } from "@/components/foundation-school/foundation-school-workspace";
 import { PageHeader } from "@/components/layout/page-header";
+import { getCellMinistryMemberProgress } from "@/lib/cells-data";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import type { UserOption } from "@/lib/evangelism-types";
@@ -75,6 +76,7 @@ export default async function FoundationSchoolPage() {
     graduatesRes,
     peopleRes,
     usersRes,
+    cellMembers,
   ] = await Promise.all([
     supabase
       .from("foundation_school_classes")
@@ -140,6 +142,7 @@ export default async function FoundationSchoolPage() {
       .eq("account_status", "active")
       .order("full_name", { ascending: true })
       .limit(200),
+    getCellMinistryMemberProgress(),
   ]);
 
   const classes: FsClassRow[] = (classesRes.data ?? []).map((r) => ({
@@ -304,6 +307,7 @@ export default async function FoundationSchoolPage() {
         graduates={graduates}
         people={people}
         users={users}
+        cellMembers={cellMembers}
         canViewPeople={hasPermission(user, "people.view")}
         canManageClasses={hasPermission(
           user,

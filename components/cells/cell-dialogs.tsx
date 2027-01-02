@@ -19,11 +19,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  CELL_BAPTISM_STATUS_OPTIONS,
+  CELL_WORKFLOW_STATUS_OPTIONS,
+} from "@/lib/cells-progress";
+import {
   CELL_MEMBER_CATEGORY_OPTIONS,
   CELL_MEMBER_SEX_OPTIONS,
   CELL_SERVICE_TYPE_OPTIONS,
   cellMemberCategoryLabel,
   type CellAttendanceSummary,
+  type CellBaptismStatus,
   type CellMember,
   type CellMemberAttendanceMark,
   type CellMemberAttendanceStatus,
@@ -31,12 +36,14 @@ import {
   type CellMemberSex,
   type CellServiceType,
   type CellSummary,
+  type CellWorkflowStatus,
 } from "@/lib/cells-types";
 import { todayDateOnly } from "@/lib/validation/common";
 import {
   addCellMemberAction,
   createCellAction,
   saveCellMemberAttendanceAction,
+  saveCellMemberProgressAction,
   updateCellAction,
   updateCellMemberAction,
 } from "@/server/actions/cells";
@@ -696,6 +703,175 @@ function EditMemberDialogForm({
   );
 }
 
+export function CellMemberProgressDialog({
+  cellId,
+  member,
+  open,
+  onOpenChange,
+}: {
+  cellId: string;
+  member: CellMember | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!open || !member) return null;
+  return (
+    <CellMemberProgressDialogForm
+      cellId={cellId}
+      member={member}
+      onOpenChange={onOpenChange}
+    />
+  );
+}
+
+function CellMemberProgressDialogForm({
+  cellId,
+  member,
+  onOpenChange,
+}: {
+  cellId: string;
+  member: CellMember;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [foundationSchoolStatus, setFoundationSchoolStatus] =
+    useState<CellWorkflowStatus>(member.foundationSchoolStatus);
+  const [discipleshipClassStatus, setDiscipleshipClassStatus] =
+    useState<CellWorkflowStatus>(member.discipleshipClassStatus);
+  const [baptismStatus, setBaptismStatus] = useState<CellBaptismStatus>(
+    member.baptismStatus,
+  );
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setFieldErrors({});
+    try {
+      const result = await saveCellMemberProgressAction({
+        cellId,
+        memberId: member.id,
+        foundationSchoolStatus,
+        discipleshipClassStatus,
+        baptismStatus,
+      });
+      if (!result.ok) {
+        setFieldErrors(result.fieldErrors ?? {});
+        toast.error(result.message);
+        return;
+      }
+      toast.success(result.message ?? "Member progress updated.");
+      onOpenChange(false);
+      router.refresh();
+    } catch {
+      toast.error("Could not update member progress. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Update ministry progress</DialogTitle>
+          <DialogDescription>
+            Track {member.fullName}&apos;s Foundation School, Discipleship Class
+            and Baptism status. Baptism and Foundation School records also update
+            these statuses automatically.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <div className="space-y-2">
+            <Label htmlFor="progress-foundation-school">
+              Foundation School
+            </Label>
+            <select
+              id="progress-foundation-school"
+              value={foundationSchoolStatus}
+              onChange={(event) =>
+                setFoundationSchoolStatus(
+                  event.target.value as CellWorkflowStatus,
+                )
+              }
+              className={NATIVE_SELECT_CLASSES}
+              aria-invalid={Boolean(fieldErrors.foundationSchoolStatus)}
+            >
+              {CELL_WORKFLOW_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <FieldError message={fieldErrors.foundationSchoolStatus} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="progress-discipleship-class">
+              Discipleship Class
+            </Label>
+            <select
+              id="progress-discipleship-class"
+              value={discipleshipClassStatus}
+              onChange={(event) =>
+                setDiscipleshipClassStatus(
+                  event.target.value as CellWorkflowStatus,
+                )
+              }
+              className={NATIVE_SELECT_CLASSES}
+              aria-invalid={Boolean(fieldErrors.discipleshipClassStatus)}
+            >
+              {CELL_WORKFLOW_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <FieldError message={fieldErrors.discipleshipClassStatus} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="progress-baptism">Baptism</Label>
+            <select
+              id="progress-baptism"
+              value={baptismStatus}
+              onChange={(event) =>
+                setBaptismStatus(event.target.value as CellBaptismStatus)
+              }
+              className={NATIVE_SELECT_CLASSES}
+              aria-invalid={Boolean(fieldErrors.baptismStatus)}
+            >
+              {CELL_BAPTISM_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <FieldError message={fieldErrors.baptismStatus} />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Save className="size-4" />
+              )}
+              {saving ? "Saving…" : "Save progress"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function buildStatusMap(
   members: CellMember[],
   marks: CellMemberAttendanceMark[],
@@ -954,6 +1130,9 @@ function CellAttendanceTrackerDialogForm({
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {cellMemberCategoryLabel(member.category)}
+                          {member.attendanceTracked > 0
+                            ? ` · ${member.attendancePresent}/${member.attendanceTracked} services present`
+                            : " · No attendance tracked yet"}
                         </p>
                       </div>
                       <div className="flex shrink-0 gap-1.5">

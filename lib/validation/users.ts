@@ -30,6 +30,7 @@ export const createUserSchema = z.object({
 export const MINISTRY_ACCOUNT_TYPE_VALUES = [
   "cell_leader",
   "cell_ministry_manager",
+  "discipleship_foundation_manager",
 ] as const;
 
 export type MinistryAccountType = (typeof MINISTRY_ACCOUNT_TYPE_VALUES)[number];
@@ -53,6 +54,13 @@ export const MINISTRY_ACCOUNT_TYPE_OPTIONS: {
     roleName: "Cell Ministry Manager",
     description:
       "Cell Ministry only for every cell: view and manage cells, members, confirmations, verifications and attendance summaries. No access to any other module.",
+  },
+  {
+    value: "discipleship_foundation_manager",
+    label: "Discipleship & Foundation School Manager",
+    roleName: "Discipleship and Foundation School Manager",
+    description:
+      "Oversees Foundation School, Baptism and Evangelism, and tracks Discipleship Class progress for cell members. No People, Attendance, User Management or Settings access.",
   },
 ];
 

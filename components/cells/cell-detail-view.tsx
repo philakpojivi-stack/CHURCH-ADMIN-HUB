@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CalendarDays,
+  ClipboardList,
   Pencil,
   Plus,
   Trash2,
@@ -18,9 +19,14 @@ import { toast } from "sonner";
 import {
   AddMemberDialog,
   CellAttendanceTrackerDialog,
+  CellMemberProgressDialog,
   EditCellDialog,
   EditMemberDialog,
 } from "@/components/cells/cell-dialogs";
+import {
+  BaptismStatusBadge,
+  WorkflowStatusBadge,
+} from "@/components/cells/member-progress-badges";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,6 +69,7 @@ export function CellDetailView({
   memberAttendance,
   canManage,
   canVerifyMembers,
+  canEditProgress,
   canRecordAttendance,
   isOversight,
 }: {
@@ -72,13 +79,17 @@ export function CellDetailView({
   memberAttendance: CellMemberAttendanceMark[];
   canManage: boolean;
   canVerifyMembers: boolean;
+  canEditProgress: boolean;
   canRecordAttendance: boolean;
   isOversight: boolean;
 }) {
+  const showActions = canManage || canVerifyMembers || canEditProgress;
+  const showProgressButton = canEditProgress;
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<CellMember | null>(null);
+  const [progressMember, setProgressMember] = useState<CellMember | null>(null);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [editingAttendance, setEditingAttendance] =
     useState<CellAttendanceSummary | null>(null);
@@ -280,8 +291,9 @@ export function CellDetailView({
           <div className="space-y-1">
             <CardTitle className="text-base">Cell members</CardTitle>
             <CardDescription>
-              People in this cell. Add members with their personal and contact
-              details so the cell leader and Super Administrator can follow up.
+              People in this cell and their cumulative attendance across every
+              tracked service. Cell leaders register members; Super
+              Administrators review and approve entries.
             </CardDescription>
           </div>
           {canManage ? (
@@ -299,13 +311,17 @@ export function CellDetailView({
                   <TableHead className="pl-4">Member</TableHead>
                   <TableHead>Sex</TableHead>
                   <TableHead>Category</TableHead>
+                  <TableHead>Foundation School</TableHead>
+                  <TableHead>Discipleship</TableHead>
+                  <TableHead>Baptism</TableHead>
+                  <TableHead>Attendance</TableHead>
                   <TableHead>Birthday</TableHead>
                   <TableHead>Occupation</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Notes</TableHead>
                   <TableHead>Review</TableHead>
                   <TableHead>Added</TableHead>
-                  {canManage ? (
+                  {showActions ? (
                     <TableHead className="pr-4 text-right">Actions</TableHead>
                   ) : null}
                 </TableRow>
@@ -314,7 +330,7 @@ export function CellDetailView({
                 {members.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={canManage ? 10 : 9}
+                      colSpan={showActions ? 14 : 13}
                       className="px-4 py-10 text-center text-sm text-muted-foreground"
                     >
                       <Users className="mx-auto mb-2 size-6 text-muted-foreground/60" />
@@ -332,6 +348,31 @@ export function CellDetailView({
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {cellMemberCategoryLabel(member.category)}
+                      </TableCell>
+                      <TableCell>
+                        <WorkflowStatusBadge
+                          status={member.foundationSchoolStatus}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <WorkflowStatusBadge
+                          status={member.discipleshipClassStatus}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <BaptismStatusBadge status={member.baptismStatus} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
+                        {member.attendanceTracked === 0 ? (
+                          <span className="text-xs">No services yet</span>
+                        ) : (
+                          <span>
+                            <strong className="font-medium text-emerald-700">
+                              {member.attendancePresent}
+                            </strong>{" "}
+                            / {member.attendanceTracked} present
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                         {formatDateShort(member.birthday)}
@@ -392,7 +433,7 @@ export function CellDetailView({
                       <TableCell className="text-xs text-muted-foreground">
                         {formatDateShort(member.createdAt)}
                       </TableCell>
-                      {canManage ? (
+                      {showActions ? (
                         <TableCell className="pr-4 text-right">
                           <div className="flex flex-wrap justify-end gap-1.5">
                             {canVerifyMembers && !member.confirmedAt ? (
@@ -419,30 +460,45 @@ export function CellDetailView({
                                   : "Verify"}
                               </Button>
                             ) : null}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setEditingMember(member)}
-                              disabled={removingMemberId === member.id}
-                            >
-                              <Pencil className="size-3.5" />
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => removeMember(member)}
-                              disabled={removingMemberId === member.id}
-                            >
-                              {removingMemberId === member.id ? (
-                                "Removing…"
-                              ) : (
-                                <>
-                                  <Trash2 className="size-3.5" />
-                                  Remove
-                                </>
-                              )}
-                            </Button>
+                            {showProgressButton ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setProgressMember(member)}
+                                disabled={removingMemberId === member.id}
+                              >
+                                <ClipboardList className="size-3.5" />
+                                Progress
+                              </Button>
+                            ) : null}
+                            {canManage ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setEditingMember(member)}
+                                  disabled={removingMemberId === member.id}
+                                >
+                                  <Pencil className="size-3.5" />
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => removeMember(member)}
+                                  disabled={removingMemberId === member.id}
+                                >
+                                  {removingMemberId === member.id ? (
+                                    "Removing…"
+                                  ) : (
+                                    <>
+                                      <Trash2 className="size-3.5" />
+                                      Remove
+                                    </>
+                                  )}
+                                </Button>
+                              </>
+                            ) : null}
                           </div>
                         </TableCell>
                       ) : null}
@@ -461,7 +517,7 @@ export function CellDetailView({
             <CardTitle className="text-base">Attendance summary</CardTitle>
             <CardDescription>
               {canRecordAttendance
-                ? "Present and absent members for each Sunday Service, Wednesday Service and Special Programme by date. Track each member's attendance to update the summary."
+                ? "Manually input each member's attendance for Sunday Service, Wednesday Service and Special Programme by date. Member cumulative attendance updates from every service."
                 : "Attendance reflection for each Sunday Service, Wednesday Service and Special Programme by date, showing members present and absent."}
             </CardDescription>
           </div>
@@ -592,20 +648,30 @@ export function CellDetailView({
               if (!open) setEditingMember(null);
             }}
           />
-          {canRecordAttendance ? (
-            <CellAttendanceTrackerDialog
-              cellId={cell.id}
-              members={members}
-              marks={memberAttendance}
-              record={editingAttendance}
-              open={attendanceOpen}
-              onOpenChange={(open) => {
-                setAttendanceOpen(open);
-                if (!open) setEditingAttendance(null);
-              }}
-            />
-          ) : null}
         </>
+      ) : null}
+      {canEditProgress ? (
+        <CellMemberProgressDialog
+          cellId={cell.id}
+          member={progressMember}
+          open={progressMember !== null}
+          onOpenChange={(open) => {
+            if (!open) setProgressMember(null);
+          }}
+        />
+      ) : null}
+      {canRecordAttendance ? (
+        <CellAttendanceTrackerDialog
+          cellId={cell.id}
+          members={members}
+          marks={memberAttendance}
+          record={editingAttendance}
+          open={attendanceOpen}
+          onOpenChange={(open) => {
+            setAttendanceOpen(open);
+            if (!open) setEditingAttendance(null);
+          }}
+        />
       ) : null}
     </div>
   );

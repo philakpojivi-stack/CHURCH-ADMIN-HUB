@@ -65,6 +65,23 @@ export function cellMemberCategoryLabel(
   return match?.label ?? "—";
 }
 
+export const CELL_WORKFLOW_STATUS_VALUES = [
+  "not_started",
+  "in_progress",
+  "completed",
+] as const;
+
+export type CellWorkflowStatus =
+  (typeof CELL_WORKFLOW_STATUS_VALUES)[number];
+
+export const CELL_BAPTISM_STATUS_VALUES = [
+  "not_baptised",
+  "in_progress",
+  "baptised",
+] as const;
+
+export type CellBaptismStatus = (typeof CELL_BAPTISM_STATUS_VALUES)[number];
+
 export type CellSummary = {
   id: string;
   name: string;
@@ -81,6 +98,7 @@ export type CellSummary = {
 export type CellMember = {
   id: string;
   cellId: string;
+  personId: string | null;
   fullName: string;
   phone: string | null;
   email: string | null;
@@ -89,11 +107,31 @@ export type CellMember = {
   category: CellMemberCategory | null;
   occupation: string | null;
   notes: string | null;
+  foundationSchoolStatus: CellWorkflowStatus;
+  discipleshipClassStatus: CellWorkflowStatus;
+  baptismStatus: CellBaptismStatus;
+  attendancePresent: number;
+  attendanceAbsent: number;
+  attendanceTracked: number;
   confirmedAt: string | null;
   confirmedByName: string | null;
   verifiedAt: string | null;
   verifiedByName: string | null;
   createdAt: string;
+};
+
+export type CellMinistryMemberProgress = {
+  memberId: string;
+  cellId: string;
+  cellName: string;
+  personId: string | null;
+  fullName: string;
+  phone: string | null;
+  email: string | null;
+  foundationSchoolStatus: CellWorkflowStatus;
+  discipleshipClassStatus: CellWorkflowStatus;
+  baptismStatus: CellBaptismStatus;
+  updatedAt: string;
 };
 
 export const CELL_MEMBER_ATTENDANCE_STATUS_VALUES = [
@@ -119,6 +157,12 @@ export type CellMemberAttendanceMark = {
   serviceType: CellServiceType;
   serviceDate: string;
   status: CellMemberAttendanceStatus;
+};
+
+export type CellMemberAttendanceTotals = {
+  present: number;
+  absent: number;
+  tracked: number;
 };
 
 export type CellDetail = {

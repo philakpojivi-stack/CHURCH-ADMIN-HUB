@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import {
+  BaptismStatusBadge,
+  WorkflowStatusBadge,
+} from "@/components/cells/member-progress-badges";
 import { PersonReference } from "@/components/people/person-reference";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +79,7 @@ import type {
   BaptismSessionRow,
   BaptismSessionStatus,
 } from "@/lib/baptism-types";
+import type { CellMinistryMemberProgress } from "@/lib/cells-types";
 import type { UserOption } from "@/lib/evangelism-types";
 import { formatDateShort } from "@/lib/format";
 import {
@@ -94,6 +99,7 @@ type PersonOption = {
 
 type TabKey =
   | "overview"
+  | "cell_members"
   | "candidates"
   | "sessions"
   | "registrations"
@@ -106,6 +112,7 @@ type Props = {
   records: BaptismRecordRow[];
   people: PersonOption[];
   users: UserOption[];
+  cellMembers: CellMinistryMemberProgress[];
   canViewPeople: boolean;
   canManage: boolean;
   canVerify: boolean;
@@ -115,6 +122,7 @@ type Props = {
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "overview", label: "Overview" },
+  { key: "cell_members", label: "Cell Members" },
   { key: "candidates", label: "Candidates" },
   { key: "sessions", label: "Sessions" },
   { key: "registrations", label: "Registrations" },
@@ -128,6 +136,7 @@ export function BaptismWorkspace({
   records,
   people,
   users,
+  cellMembers,
   canViewPeople,
   canManage,
   canVerify,
@@ -142,6 +151,7 @@ export function BaptismWorkspace({
   const [candidateOpen, setCandidateOpen] = useState(false);
   const [editingCandidate, setEditingCandidate] =
     useState<BaptismCandidateRow | null>(null);
+  const [candidateDefaultPersonId, setCandidateDefaultPersonId] = useState("");
 
   const [sessionOpen, setSessionOpen] = useState(false);
   const [editingSession, setEditingSession] =
@@ -161,6 +171,23 @@ export function BaptismWorkspace({
           (c.personPhone ?? "").toLowerCase().includes(needle),
       ),
     [candidates, needle],
+  );
+
+  const filteredCellMembers = useMemo(
+    () =>
+      cellMembers.filter(
+        (m) =>
+          !needle ||
+          m.fullName.toLowerCase().includes(needle) ||
+          m.cellName.toLowerCase().includes(needle) ||
+          (m.phone ?? "").toLowerCase().includes(needle),
+      ),
+    [cellMembers, needle],
+  );
+
+  const candidateByPerson = useMemo(
+    () => new Map(candidates.map((c) => [c.personId, c])),
+    [candidates],
   );
 
   const upcomingSessions = useMemo(
@@ -246,6 +273,7 @@ export function BaptismWorkspace({
               <Button
                 size="sm"
                 onClick={() => {
+                  setCandidateDefaultPersonId("");
                   setEditingCandidate(null);
                   setCandidateOpen(true);
                 }}
@@ -333,10 +361,142 @@ export function BaptismWorkspace({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by candidate name or phone..."
+            placeholder="Search by member, cell or phone..."
             className="pl-9"
           />
         </div>
+      )}
+
+      {tab === "cell_members" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Cell Ministry Members</CardTitle>
+            <CardDescription>
+              Every member added in Cell Ministry is linked to the central
+              people register. Their Foundation School, Discipleship Class and
+              Baptism progress is shown here and stays in sync with Baptism
+              candidate records.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {filteredCellMembers.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                No Cell Ministry members found.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Member</TableHead>
+                      <TableHead>Cell</TableHead>
+                      <TableHead>Foundation School</TableHead>
+                      <TableHead>Discipleship Class</TableHead>
+                      <TableHead>Baptism</TableHead>
+                      <TableHead>Baptism Candidate</TableHead>
+                      {canManage && <TableHead className="w-16" />}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredCellMembers.map((m) => {
+                      const candidate = m.personId
+                        ? candidateByPerson.get(m.personId)
+                        : undefined;
+                      return (
+                        <TableRow key={m.memberId}>
+                          <TableCell>
+                            <PersonReference
+                              personId={m.personId ?? ""}
+                              canViewPeople={canViewPeople}
+                            >
+                              {m.fullName}
+                            </PersonReference>
+                            {m.phone ? (
+                              <div className="text-xs text-muted-foreground">
+                                {m.phone}
+                              </div>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {m.cellName}
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.foundationSchoolStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <WorkflowStatusBadge
+                              status={m.discipleshipClassStatus}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <BaptismStatusBadge status={m.baptismStatus} />
+                          </TableCell>
+                          <TableCell>
+                            {candidate ? (
+                              <Badge
+                                variant="outline"
+                                className={
+                                  ADMIN_STATUS_BADGE[
+                                    candidate.administrativeStatus
+                                  ]
+                                }
+                              >
+                                {
+                                  ADMIN_STATUS_LABELS[
+                                    candidate.administrativeStatus
+                                  ]
+                                }
+                              </Badge>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                Not registered
+                              </span>
+                            )}
+                          </TableCell>
+                          {canManage && (
+                            <TableCell>
+                              {candidate ? (
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => {
+                                    setCandidateDefaultPersonId("");
+                                    setEditingCandidate(candidate);
+                                    setCandidateOpen(true);
+                                  }}
+                                  title="Edit baptism candidate"
+                                >
+                                  <Pencil className="size-4" />
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={!m.personId}
+                                  onClick={() => {
+                                    setCandidateDefaultPersonId(
+                                      m.personId ?? "",
+                                    );
+                                    setEditingCandidate(null);
+                                    setCandidateOpen(true);
+                                  }}
+                                >
+                                  Register
+                                </Button>
+                              )}
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {tab === "candidates" && (
@@ -401,6 +561,7 @@ export function BaptismWorkspace({
                             variant="ghost"
                             size="icon"
                             onClick={() => {
+                              setCandidateDefaultPersonId("");
                               setEditingCandidate(c);
                               setCandidateOpen(true);
                             }}
@@ -674,10 +835,16 @@ export function BaptismWorkspace({
 
       {/* Dialogs */}
       <CandidateDialog
-        key={editingCandidate?.id ?? (candidateOpen ? "new-cand" : "closed-cand")}
+        key={
+          editingCandidate?.id ??
+          (candidateOpen
+            ? `new-cand-${candidateDefaultPersonId}`
+            : "closed-cand")
+        }
         open={candidateOpen}
         onOpenChange={setCandidateOpen}
         candidate={editingCandidate}
+        initialPersonId={candidateDefaultPersonId}
         people={people}
         todayIso={todayIso}
         onSaved={() => router.refresh()}
@@ -723,6 +890,7 @@ function CandidateDialog({
   open,
   onOpenChange,
   candidate,
+  initialPersonId,
   people,
   todayIso,
   onSaved,
@@ -730,12 +898,15 @@ function CandidateDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   candidate: BaptismCandidateRow | null;
+  initialPersonId: string;
   people: PersonOption[];
   todayIso: string;
   onSaved: () => void;
 }) {
   const [pending, startTransition] = useTransition();
-  const [personId, setPersonId] = useState(candidate?.personId ?? "");
+  const [personId, setPersonId] = useState(
+    candidate?.personId ?? initialPersonId,
+  );
   const [applicationDate, setApplicationDate] = useState(
     candidate?.applicationDate ?? todayIso,
   );

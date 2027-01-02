@@ -93,6 +93,35 @@ describe("navigation model", () => {
     ).toEqual(["Dashboard", "Cell Ministry"]);
   });
 
+  it("gives the Discipleship and Foundation School Manager only ministry workspaces", () => {
+    expect(
+      itemTitles([
+        "cells.view",
+        "cells.view_all",
+        "cells.manage_progress",
+        "people.reference_view",
+        "users.reference_view",
+        "evangelism.view",
+        "evangelism.manage",
+        "baptism.view",
+        "baptism.manage",
+        "baptism.verify",
+        "baptism.complete",
+        "foundation_school.view",
+        "foundation_school.manage_students",
+        "foundation_school.manage_classes",
+        "foundation_school.record_attendance",
+        "foundation_school.verify_completion",
+      ]),
+    ).toEqual([
+      "Dashboard",
+      "Cell Ministry",
+      "Evangelism",
+      "Baptism",
+      "Foundation School",
+    ]);
+  });
+
   it("shows Cell Ministry to Super Administrators holding cells.view", () => {
     expect(itemTitles(["cells.view_all", "cells.manage_all"])).toEqual([
       "Dashboard",

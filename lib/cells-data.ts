@@ -3,14 +3,18 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type {
   CellAttendanceSummary,
+  CellBaptismStatus,
   CellDetail,
   CellMember,
   CellMemberAttendanceMark,
   CellMemberAttendanceStatus,
+  CellMemberAttendanceTotals,
   CellMemberCategory,
   CellMemberSex,
+  CellMinistryMemberProgress,
   CellServiceType,
   CellSummary,
+  CellWorkflowStatus,
 } from "@/lib/cells-types";
 
 type RawLeader = {
@@ -32,6 +36,7 @@ type RawReviewer = { full_name: string } | null;
 type RawMember = {
   id: string;
   cell_id: string;
+  person_id: string | null;
   full_name: string;
   phone: string | null;
   email: string | null;
@@ -47,8 +52,33 @@ type RawMember = {
   created_at: string;
 };
 
+type RawMemberProgress = {
+  member_id: string;
+  cell_id: string;
+  foundation_school_status: string;
+  discipleship_class_status: string;
+  baptism_status: string;
+};
+
+type RawMinistryMemberProgress = {
+  member_id: string;
+  cell_id: string;
+  cell_name: string;
+  person_id: string | null;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+  foundation_school_status: string;
+  discipleship_class_status: string;
+  baptism_status: string;
+  updated_at: string;
+};
+
 const MEMBER_SELECT =
-  "id, cell_id, full_name, phone, email, birthday, sex, category, occupation, notes, confirmed_at, verified_at, confirmed_by_user:users!cell_members_confirmed_by_fkey ( full_name ), verified_by_user:users!cell_members_verified_by_fkey ( full_name ), created_at";
+  "id, cell_id, person_id, full_name, phone, email, birthday, sex, category, occupation, notes, confirmed_at, verified_at, confirmed_by_user:users!cell_members_confirmed_by_fkey ( full_name ), verified_by_user:users!cell_members_verified_by_fkey ( full_name ), created_at";
+
+const MEMBER_PROGRESS_SELECT =
+  "member_id, cell_id, foundation_school_status, discipleship_class_status, baptism_status";
 
 type RawMemberAttendance = {
   cell_id: string;
@@ -85,10 +115,15 @@ function mapCell(
   };
 }
 
-function mapMember(row: RawMember): CellMember {
+function mapMember(
+  row: RawMember,
+  progress: RawMemberProgress | undefined,
+  totals: CellMemberAttendanceTotals | undefined,
+): CellMember {
   return {
     id: row.id,
     cellId: row.cell_id,
+    personId: row.person_id,
     fullName: row.full_name,
     phone: row.phone,
     email: row.email,
@@ -97,6 +132,18 @@ function mapMember(row: RawMember): CellMember {
     category: (row.category as CellMemberCategory | null) ?? null,
     occupation: row.occupation,
     notes: row.notes,
+    foundationSchoolStatus:
+      (progress?.foundation_school_status as CellWorkflowStatus | undefined) ??
+      "not_started",
+    discipleshipClassStatus:
+      (progress?.discipleship_class_status as CellWorkflowStatus | undefined) ??
+      "not_started",
+    baptismStatus:
+      (progress?.baptism_status as CellBaptismStatus | undefined) ??
+      "not_baptised",
+    attendancePresent: totals?.present ?? 0,
+    attendanceAbsent: totals?.absent ?? 0,
+    attendanceTracked: totals?.tracked ?? 0,
     confirmedAt: row.confirmed_at,
     confirmedByName: single(row.confirmed_by_user)?.full_name ?? null,
     verifiedAt: row.verified_at,
@@ -108,15 +155,27 @@ function mapMember(row: RawMember): CellMember {
 function buildAttendanceData(rows: RawMemberAttendance[]): {
   summariesByCell: Map<string, CellAttendanceSummary[]>;
   marksByCell: Map<string, CellMemberAttendanceMark[]>;
+  totalsByMember: Map<string, CellMemberAttendanceTotals>;
 } {
   const summaryMap = new Map<string, CellAttendanceSummary>();
   const marksByCell = new Map<string, CellMemberAttendanceMark[]>();
+  const totalsByMember = new Map<string, CellMemberAttendanceTotals>();
 
   for (const row of rows) {
     const serviceType = row.service_type as CellServiceType;
     const status = row.status as CellMemberAttendanceStatus;
     const summaryKey = `${row.cell_id}|${serviceType}|${row.service_date}`;
     const isPresent = status === "present";
+
+    const memberTotals = totalsByMember.get(row.member_id) ?? {
+      present: 0,
+      absent: 0,
+      tracked: 0,
+    };
+    if (isPresent) memberTotals.present += 1;
+    else memberTotals.absent += 1;
+    memberTotals.tracked += 1;
+    totalsByMember.set(row.member_id, memberTotals);
 
     const existing = summaryMap.get(summaryKey);
     if (existing) {
@@ -162,7 +221,7 @@ function buildAttendanceData(rows: RawMemberAttendance[]): {
     );
   }
 
-  return { summariesByCell, marksByCell };
+  return { summariesByCell, marksByCell, totalsByMember };
 }
 
 function latestServiceDate(summaries: CellAttendanceSummary[]): string | null {
@@ -243,7 +302,7 @@ export async function getAccessibleCellDetails(): Promise<CellDetail[]> {
   if (rows.length === 0) return [];
 
   const cellIds = rows.map((row) => row.id);
-  const [membersResult, attendanceResult] = await Promise.all([
+  const [membersResult, attendanceResult, progressResult] = await Promise.all([
     supabase
       .from("cell_members")
       .select(MEMBER_SELECT)
@@ -252,6 +311,10 @@ export async function getAccessibleCellDetails(): Promise<CellDetail[]> {
     supabase
       .from("cell_member_attendance")
       .select("cell_id, member_id, service_type, service_date, status, updated_at")
+      .in("cell_id", cellIds),
+    supabase
+      .from("cell_member_progress")
+      .select(MEMBER_PROGRESS_SELECT)
       .in("cell_id", cellIds),
   ]);
 
@@ -264,17 +327,34 @@ export async function getAccessibleCellDetails(): Promise<CellDetail[]> {
       attendanceResult.error.message,
     );
   }
+  if (progressResult.error) {
+    console.error(
+      "Failed to load cell member progress:",
+      progressResult.error.message,
+    );
+  }
+
+  const progressByMember = new Map<string, RawMemberProgress>();
+  for (const row of (progressResult.data ?? []) as RawMemberProgress[]) {
+    progressByMember.set(row.member_id, row);
+  }
+
+  const { summariesByCell, marksByCell, totalsByMember } = buildAttendanceData(
+    (attendanceResult.data ?? []) as RawMemberAttendance[],
+  );
 
   const membersByCell = new Map<string, CellMember[]>();
   for (const row of (membersResult.data ?? []) as RawMember[]) {
     const list = membersByCell.get(row.cell_id) ?? [];
-    list.push(mapMember(row));
+    list.push(
+      mapMember(
+        row,
+        progressByMember.get(row.id),
+        totalsByMember.get(row.id),
+      ),
+    );
     membersByCell.set(row.cell_id, list);
   }
-
-  const { summariesByCell, marksByCell } = buildAttendanceData(
-    (attendanceResult.data ?? []) as RawMemberAttendance[],
-  );
 
   return rows.map((row) => {
     const members = membersByCell.get(row.id) ?? [];
@@ -310,7 +390,7 @@ export async function getCellDetail(cellId: string): Promise<CellDetail | null> 
   }
   if (!cellRow) return null;
 
-  const [membersResult, attendanceResult] = await Promise.all([
+  const [membersResult, attendanceResult, progressResult] = await Promise.all([
     supabase
       .from("cell_members")
       .select(MEMBER_SELECT)
@@ -319,6 +399,10 @@ export async function getCellDetail(cellId: string): Promise<CellDetail | null> 
     supabase
       .from("cell_member_attendance")
       .select("cell_id, member_id, service_type, service_date, status, updated_at")
+      .eq("cell_id", cellId),
+    supabase
+      .from("cell_member_progress")
+      .select(MEMBER_PROGRESS_SELECT)
       .eq("cell_id", cellId),
   ]);
 
@@ -331,12 +415,28 @@ export async function getCellDetail(cellId: string): Promise<CellDetail | null> 
       attendanceResult.error.message,
     );
   }
+  if (progressResult.error) {
+    console.error(
+      "Failed to load cell member progress:",
+      progressResult.error.message,
+    );
+  }
 
-  const members: CellMember[] = ((membersResult.data ?? []) as RawMember[]).map(
-    mapMember,
-  );
-  const { summariesByCell, marksByCell } = buildAttendanceData(
+  const progressByMember = new Map<string, RawMemberProgress>();
+  for (const row of (progressResult.data ?? []) as RawMemberProgress[]) {
+    progressByMember.set(row.member_id, row);
+  }
+
+  const { summariesByCell, marksByCell, totalsByMember } = buildAttendanceData(
     (attendanceResult.data ?? []) as RawMemberAttendance[],
+  );
+  const members: CellMember[] = ((membersResult.data ?? []) as RawMember[]).map(
+    (row) =>
+      mapMember(
+        row,
+        progressByMember.get(row.id),
+        totalsByMember.get(row.id),
+      ),
   );
   const attendance = summariesByCell.get(cellId) ?? [];
   const cell = mapCell(
@@ -352,4 +452,37 @@ export async function getCellDetail(cellId: string): Promise<CellDetail | null> 
     attendance,
     memberAttendance: marksByCell.get(cellId) ?? [],
   };
+}
+
+export async function getCellMinistryMemberProgress(): Promise<
+  CellMinistryMemberProgress[]
+> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    "get_cell_ministry_member_progress",
+  );
+
+  if (error) {
+    console.error(
+      "Failed to load Cell Ministry member progress:",
+      error.message,
+    );
+    return [];
+  }
+
+  return ((data ?? []) as RawMinistryMemberProgress[]).map((row) => ({
+    memberId: row.member_id,
+    cellId: row.cell_id,
+    cellName: row.cell_name,
+    personId: row.person_id,
+    fullName: row.full_name,
+    phone: row.phone,
+    email: row.email,
+    foundationSchoolStatus:
+      (row.foundation_school_status as CellWorkflowStatus) ?? "not_started",
+    discipleshipClassStatus:
+      (row.discipleship_class_status as CellWorkflowStatus) ?? "not_started",
+    baptismStatus: (row.baptism_status as CellBaptismStatus) ?? "not_baptised",
+    updatedAt: row.updated_at,
+  }));
 }

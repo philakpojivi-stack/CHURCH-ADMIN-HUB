@@ -16,6 +16,7 @@ import {
 const MINISTRY_ROLE_NAMES: Record<MinistryAccountType, string> = {
   cell_leader: "Cell Leader",
   cell_ministry_manager: "Cell Ministry Manager",
+  discipleship_foundation_manager: "Discipleship and Foundation School Manager",
 };
 
 export async function createUserAction(input: unknown): Promise<ActionResult> {
@@ -123,8 +124,10 @@ export async function createUserAction(input: unknown): Promise<ActionResult> {
 
 /**
  * Provisions a ministry account from the fixed, server-side account types:
- * Cell Leader (own cell plus Evangelism, Baptism and Foundation School) or
- * Cell Ministry Manager (Cell Ministry only for every cell). The role is
+ * Cell Leader (own cell plus Evangelism, Baptism and Foundation School),
+ * Cell Ministry Manager (Cell Ministry only for every cell) or Discipleship
+ * and Foundation School Manager (Foundation School, Baptism, Evangelism and
+ * Discipleship Class progress). The role is
  * always resolved from the account type so this flow can never grant Super
  * Administrator or arbitrary roles. An optional initial cell (Cell Leader
  * only) gives the Super Administrator a clear name to recognise the account
@@ -281,13 +284,17 @@ export async function createRestrictedUserAction(
     revalidatePath("/dashboard");
   }
 
+  const accountLabel =
+    accountType === "cell_leader"
+      ? "Cell Leader"
+      : accountType === "cell_ministry_manager"
+        ? "Cell Ministry Manager"
+        : "Discipleship and Foundation School Manager";
   return {
     ok: true,
     message: initialCellId
       ? `${fullName}'s Cell Leader account and “${cellName}” cell have been created.`
-      : accountType === "cell_ministry_manager"
-        ? `${fullName}'s Cell Ministry Manager account has been created.`
-        : `${fullName}'s Cell Leader account has been created.`,
+      : `${fullName}'s ${accountLabel} account has been created.`,
     data: initialCellId ? { initialCellId } : undefined,
   };
 }

@@ -9,10 +9,12 @@ import {
   todayDateOnly,
 } from "./common";
 import {
+  CELL_BAPTISM_STATUS_VALUES,
   CELL_MEMBER_ATTENDANCE_STATUS_VALUES,
   CELL_MEMBER_CATEGORY_VALUES,
   CELL_MEMBER_SEX_VALUES,
   CELL_SERVICE_TYPE_VALUES,
+  CELL_WORKFLOW_STATUS_VALUES,
 } from "@/lib/cells-types";
 
 const cellNameSchema = z
@@ -97,6 +99,14 @@ export const reviewCellMemberSchema = z.object({
   memberId: z.string().uuid("Invalid cell member reference."),
 });
 
+export const saveCellMemberProgressSchema = z.object({
+  cellId: z.string().uuid("Invalid cell reference."),
+  memberId: z.string().uuid("Invalid cell member reference."),
+  foundationSchoolStatus: z.enum(CELL_WORKFLOW_STATUS_VALUES),
+  discipleshipClassStatus: z.enum(CELL_WORKFLOW_STATUS_VALUES),
+  baptismStatus: z.enum(CELL_BAPTISM_STATUS_VALUES),
+});
+
 export const saveCellMemberAttendanceSchema = z
   .object({
     cellId: z.string().uuid("Invalid cell reference."),
@@ -138,6 +148,9 @@ export type AddCellMemberInput = z.infer<typeof addCellMemberSchema>;
 export type UpdateCellMemberInput = z.infer<typeof updateCellMemberSchema>;
 export type RemoveCellMemberInput = z.infer<typeof removeCellMemberSchema>;
 export type ReviewCellMemberInput = z.infer<typeof reviewCellMemberSchema>;
+export type SaveCellMemberProgressInput = z.infer<
+  typeof saveCellMemberProgressSchema
+>;
 export type SaveCellMemberAttendanceInput = z.infer<
   typeof saveCellMemberAttendanceSchema
 >;

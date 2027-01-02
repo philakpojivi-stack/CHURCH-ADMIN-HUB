@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 
 import { CreateCellDialog } from "@/components/cells/cell-dialogs";
+import {
+  BaptismStatusBadge,
+  WorkflowStatusBadge,
+} from "@/components/cells/member-progress-badges";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,7 +71,7 @@ export function CellsView({
         title="Cell Ministry"
         description={
           isOversight
-            ? "Oversight of every cell leader's cell, members and attendance for Sunday, Wednesday and special programmes."
+            ? "Oversight of every cell leader's cell, members, cumulative member attendance and service summaries for Sunday, Wednesday and special programmes."
             : "Create your cell, add members and record attendance for Sunday, Wednesday and special programmes by date."
         }
         actions={
@@ -254,6 +258,8 @@ export function CellsView({
                             <TableHead className="pl-4">Member</TableHead>
                             <TableHead>Sex</TableHead>
                             <TableHead>Category</TableHead>
+                            <TableHead>Ministry progress</TableHead>
+                            <TableHead>Attendance</TableHead>
                             <TableHead>Birthday</TableHead>
                             <TableHead>Occupation</TableHead>
                             <TableHead>Phone</TableHead>
@@ -274,6 +280,46 @@ export function CellsView({
                               </TableCell>
                               <TableCell className="text-sm text-muted-foreground">
                                 {cellMemberCategoryLabel(member.category)}
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-col gap-1.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-20 text-[11px] text-muted-foreground">
+                                      Foundation
+                                    </span>
+                                    <WorkflowStatusBadge
+                                      status={member.foundationSchoolStatus}
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-20 text-[11px] text-muted-foreground">
+                                      Discipleship
+                                    </span>
+                                    <WorkflowStatusBadge
+                                      status={member.discipleshipClassStatus}
+                                    />
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-20 text-[11px] text-muted-foreground">
+                                      Baptism
+                                    </span>
+                                    <BaptismStatusBadge
+                                      status={member.baptismStatus}
+                                    />
+                                  </div>
+                                </div>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
+                                {member.attendanceTracked === 0 ? (
+                                  <span className="text-xs">No services yet</span>
+                                ) : (
+                                  <span>
+                                    <strong className="font-medium text-emerald-700">
+                                      {member.attendancePresent}
+                                    </strong>{" "}
+                                    / {member.attendanceTracked} present
+                                  </span>
+                                )}
                               </TableCell>
                               <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                                 {formatDateShort(member.birthday)}

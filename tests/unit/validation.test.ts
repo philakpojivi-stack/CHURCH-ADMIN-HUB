@@ -213,6 +213,15 @@ describe("user management validation", () => {
     });
     expect(parsed.accountType).toBe("cell_ministry_manager");
     expect(
+      createRestrictedUserSchema.parse({
+        fullName: "Ruth Adebayo",
+        email: "ruth@example.com",
+        phone: "",
+        password: "Temporary1",
+        accountType: "discipleship_foundation_manager",
+      }).accountType,
+    ).toBe("discipleship_foundation_manager");
+    expect(
       createRestrictedUserSchema.safeParse({
         fullName: "Paul Adeyemi",
         email: "paul@example.com",

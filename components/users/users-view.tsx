@@ -394,9 +394,11 @@ function CreateRestrictedUserForm({ onSuccess }: { onSuccess: () => void }) {
         <div className="rounded-lg border border-border bg-muted/40 px-2.5 py-2 text-sm">
           <span className="font-medium text-foreground">{selectedType.roleName}</span>
           <span className="ml-2 text-xs text-muted-foreground">
-            {isCellLeader
+            {accountType === "cell_leader"
               ? "Restricted ministry user"
-              : "Cell Ministry-only oversight account"}
+              : accountType === "cell_ministry_manager"
+                ? "Cell Ministry-only oversight account"
+                : "Foundation School, Baptism, Evangelism & Discipleship oversight account"}
           </span>
         </div>
       </div>
@@ -605,10 +607,12 @@ export function UsersView({
                   <DialogTitle>Add ministry user account</DialogTitle>
                   <DialogDescription>
                     Create a Cell Leader account (own cell plus Evangelism,
-                    Baptism and Foundation School) or a Cell Ministry Manager
+                    Baptism and Foundation School), a Cell Ministry Manager
                     account that sees and manages Cell Ministry for every cell
-                    only, with no access to other modules. Accounts are active
-                    immediately.
+                    only, or a Discipleship &amp; Foundation School Manager
+                    account that oversees Foundation School, Baptism and
+                    Evangelism and tracks Discipleship Class progress. Accounts
+                    are active immediately.
                   </DialogDescription>
                 </DialogHeader>
                 <CreateRestrictedUserForm
@@ -632,8 +636,10 @@ export function UsersView({
                   <DialogDescription>
                     Create a private account for an administrator or ministry user.
                     Assign roles such as Cell Leader (own cell plus ministry
-                    modules) or Cell Ministry Manager (Cell Ministry oversight for
-                    every cell only). The account is active immediately.
+                    modules), Cell Ministry Manager (Cell Ministry oversight for
+                    every cell only) or Discipleship and Foundation School
+                    Manager (Foundation School, Baptism, Evangelism and
+                    Discipleship progress). The account is active immediately.
                   </DialogDescription>
                 </DialogHeader>
                 <CreateUserForm

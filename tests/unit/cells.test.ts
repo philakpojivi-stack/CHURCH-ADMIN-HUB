@@ -11,6 +11,7 @@ import {
   deleteCellAttendanceSummarySchema,
   reviewCellMemberSchema,
   saveCellMemberAttendanceSchema,
+  saveCellMemberProgressSchema,
   updateCellMemberSchema,
 } from "@/lib/validation/cells";
 
@@ -181,6 +182,28 @@ describe("cell validation", () => {
     expect(
       saveCellMemberAttendanceSchema.safeParse({ ...valid, serviceType: "other" })
         .success,
+    ).toBe(false);
+  });
+
+  it("validates member ministry progress updates", () => {
+    const memberId = "22222222-2222-4222-8222-222222222222";
+    expect(
+      saveCellMemberProgressSchema.safeParse({
+        cellId,
+        memberId,
+        foundationSchoolStatus: "completed",
+        discipleshipClassStatus: "in_progress",
+        baptismStatus: "baptised",
+      }).success,
+    ).toBe(true);
+    expect(
+      saveCellMemberProgressSchema.safeParse({
+        cellId,
+        memberId,
+        foundationSchoolStatus: "completed",
+        discipleshipClassStatus: "in_progress",
+        baptismStatus: "unknown",
+      }).success,
     ).toBe(false);
   });
 

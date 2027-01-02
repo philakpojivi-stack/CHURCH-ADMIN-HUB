@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { BaptismWorkspace } from "@/components/baptism/baptism-workspace";
 import { PageHeader } from "@/components/layout/page-header";
+import { getCellMinistryMemberProgress } from "@/lib/cells-data";
 import { hasPermission } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import type {
@@ -53,6 +54,7 @@ export default async function BaptismPage() {
     recordsRes,
     peopleRes,
     usersRes,
+    cellMembers,
   ] = await Promise.all([
     supabase
       .from("baptism_candidates")
@@ -97,6 +99,7 @@ export default async function BaptismPage() {
       .eq("account_status", "active")
       .order("full_name", { ascending: true })
       .limit(200),
+    getCellMinistryMemberProgress(),
   ]);
 
   const candidates: BaptismCandidateRow[] = (candidatesRes.data ?? []).map(
@@ -206,6 +209,7 @@ export default async function BaptismPage() {
         records={records}
         people={people}
         users={users}
+        cellMembers={cellMembers}
         canViewPeople={hasPermission(user, "people.view")}
         canManage={hasPermission(user, "baptism.manage")}
         canVerify={hasPermission(user, "baptism.verify")}
